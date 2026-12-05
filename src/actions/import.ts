@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import type { ImportChange } from "@/db/schema";
@@ -64,6 +64,7 @@ const commitInput = z.object({
             style: z.string().trim().max(40).nullable(),
           }),
         ]),
+        brewingCompany: z.string().trim().max(120).nullable().optional(),
         rating: z.number().min(0).max(10),
         notes: z.string().max(5000).nullable(),
         tastedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
@@ -97,6 +98,23 @@ export async function commitImport(input: z.input<typeof commitInput>) {
         );
         newIds.set(r.target.newKey, rb.id);
       }
+    }
+
+    // Brewing companies fill in brands that don't have one yet; a saved one is changed only in the app.
+    const rowIds = rows.map((r) => ("id" in r.target ? r.target.id : newIds.get(r.target.newKey)!));
+    const brandOf = new Map(
+      (await tx.select({ id: schema.rootBeers.id, brandId: schema.rootBeers.brandId }).from(schema.rootBeers).where(inArray(schema.rootBeers.id, rowIds))).map((x) => [x.id, x.brandId]),
+    );
+    let companiesAdded = 0;
+    for (const [i, r] of rows.entries()) {
+      const brandId = brandOf.get(rowIds[i]);
+      if (!r.brewingCompany || !brandId) continue;
+      const res = await tx
+        .update(schema.brands)
+        .set({ brewingCompany: r.brewingCompany })
+        .where(and(eq(schema.brands.id, brandId), isNull(schema.brands.brewingCompany)))
+        .returning({ id: schema.brands.id });
+      companiesAdded += res.length;
     }
 
     // If the file lists the same root beer twice, the later row wins.
@@ -159,7 +177,7 @@ export async function commitImport(input: z.input<typeof commitInput>) {
       .set({ createdCount: created, updatedCount: updated, skippedCount: skipped, changes })
       .where(eq(schema.importBatches.id, batch.id));
 
-    return { batchId: batch.id, created, updated, skipped, newRootBeers: newIds.size };
+    return { batchId: batch.id, created, updated, skipped, newRootBeers: newIds.size, companiesAdded };
   });
 
   revalidatePath("/", "layout");

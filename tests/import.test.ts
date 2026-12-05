@@ -83,6 +83,19 @@ describe("names", () => {
   });
 });
 
+describe("brewing company column", () => {
+  it("is read separately from the brand", () => {
+    const headers = ["Brewing Company", "Brand", "Root Beer", "Type", "Style", "Rating"];
+    const mapping = detectColumns(headers);
+    expect(mapping).toMatchObject({ company: 0, brand: 1, name: 2, type: 3, style: 4, rating: 5 });
+    const rows = buildRows([headers, ["Orca Beverage", "Americana", "Honey Cream", "", "", 8]], 0, mapping, 10);
+    expect(rows[0]).toMatchObject({ brand: "Americana", name: "Honey Cream", type: "Root Beer", style: "Original", brewingCompany: "Orca Beverage", rating: 8 });
+  });
+  it("is used as the brand when there's no brand column", () => {
+    expect(detectColumns(["Company", "Flavor", "Score"])).toEqual({ brand: 0, name: 1, rating: 2 });
+  });
+});
+
 describe("buildRows", () => {
   const data = [
     ["Root Beer", "Rating", "Notes", "Date", "Vibe"],

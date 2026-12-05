@@ -50,7 +50,7 @@ export function ImportWizard() {
   const [overrides, setOverrides] = useState<Record<string, "keep" | "overwrite">>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ created: number; updated: number; skipped: number; newRootBeers: number } | null>(null);
+  const [result, setResult] = useState<{ created: number; updated: number; skipped: number; newRootBeers: number; companiesAdded: number } | null>(null);
   const [matchFilter, setMatchFilter] = useState<"review" | "all">("review");
 
   const sheet = sheets[sheetIdx];
@@ -161,6 +161,7 @@ export function ImportWizard() {
           const d = decisions[p.key] as Exclude<Decision, { kind: "skip" }>;
           return {
             target: d.kind === "existing" ? { id: d.id } : { newKey: p.key, brand: p.r.brand, name: p.r.name, type: p.r.type, style: p.r.style },
+            brewingCompany: p.r.brewingCompany,
             rating: p.r.rating!,
             notes: p.r.notes,
             tastedOn: p.r.tastedOn,
@@ -457,6 +458,7 @@ export function ImportWizard() {
           <p className="mt-2 text-stone-600">
             {result.created} added · {result.updated} updated · {result.skipped} skipped
             {result.newRootBeers > 0 && ` · ${result.newRootBeers} new root beers added to the catalog`}
+            {result.companiesAdded > 0 && ` · brewing company filled in for ${result.companiesAdded === 1 ? "1 brand" : `${result.companiesAdded} brands`}`}
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Link href="/log" className="btn-primary">See my log</Link>

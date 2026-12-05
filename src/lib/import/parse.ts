@@ -1,10 +1,11 @@
 // Pure helpers for the spreadsheet import wizard. No DB access; unit-tested in tests/import.test.ts.
 import { catalogKey, displayName, splitVariety, type VarietyParts } from "../variety.mjs";
 
-export type Field = "rootBeer" | "brand" | "name" | "type" | "style" | "rating" | "notes" | "date" | "where";
+export type Field = "rootBeer" | "company" | "brand" | "name" | "type" | "style" | "rating" | "notes" | "date" | "where";
 
 export const FIELD_LABELS: Record<Field, string> = {
   rootBeer: "Root beer (brand + name in one column)",
+  company: "Brewing company",
   brand: "Brand",
   name: "Root beer name / variety",
   type: "Type (root beer, birch beer, sarsaparilla…)",
@@ -17,7 +18,9 @@ export const FIELD_LABELS: Record<Field, string> = {
 
 const SYNONYMS: Record<Field, RegExp> = {
   rootBeer: /^(root ?beers?|rb|drink|soda|beverage|product|item|title)$/,
-  brand: /^(brand|brand name|maker|company|brewery|manufacturer|producer)$/,
+  brand: /^(brand|brand name|root beer brand)$/,
+  // Who makes the brand ("Orca Beverage" for Americana). Alone, without a brand column, it's read as the brand.
+  company: /^(brewing company|brewing co|brewer|brewery|company|maker|manufacturer|producer|made by|brewed by|parent company)$/,
   name: /^(name|variety|flavor|flavour|product name)$/,
   type: /^(type|kind|drink type|soda type)$/,
   style: /^(style|diet|diet or regular|regular or diet|version)$/,
@@ -34,13 +37,23 @@ export function detectColumns(headers: string[]): Mapping {
   const clean = headers.map((h) => String(h ?? "").toLowerCase().trim().replace(/[_:]+/g, " ").replace(/\s+/g, " "));
   const mapping: Mapping = {};
   const used = new Set<number>();
-  const order: Field[] = ["brand", "name", "type", "style", "rootBeer", "rating", "notes", "date", "where"];
+  const order: Field[] = ["brand", "company", "name", "type", "style", "rootBeer", "rating", "notes", "date", "where"];
   for (const field of order) {
     const idx = clean.findIndex((h, i) => h && !used.has(i) && SYNONYMS[field].test(h));
     if (idx >= 0) {
       mapping[field] = idx;
       used.add(idx);
     }
+  }
+  // Next to a Brand column, "Root Beer" is the root beer's own name ("Honey Cream"), not brand + name.
+  if (mapping.brand != null && mapping.rootBeer != null && mapping.name == null) {
+    mapping.name = mapping.rootBeer;
+    delete mapping.rootBeer;
+  }
+  // A maker column with no brand column is what older sheets used for the brand.
+  if (mapping.company != null && mapping.brand == null && mapping.rootBeer == null) {
+    mapping.brand = mapping.company;
+    delete mapping.company;
   }
   // "Name" alone with no brand column usually means the whole root beer name.
   if (mapping.name != null && mapping.brand == null && mapping.rootBeer == null) {
@@ -136,6 +149,7 @@ export type ParsedRow = {
   name: string; // split like everywhere else: "" for the brand's flagship (see lib/variety.mjs)
   type: string;
   style: string;
+  brewingCompany: string | null; // belongs to the brand; only fills a brand's blank one
   rawRating: unknown;
   rating: number | null;
   notes: string | null;
@@ -194,6 +208,7 @@ export function buildRows(
       name,
       type: v.type,
       style: v.style,
+      brewingCompany: text(get("company")).slice(0, 120) || null,
       rawRating,
       rating,
       notes,
