@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { directoryRows, distinctValues } from "@/lib/queries";
 import { displayName } from "@/lib/normalize";
+import { groupByBrand } from "@/lib/brand-groups";
 import { EmptyState, PageHeader } from "@/components/ui";
 import { FilterSummary, UrlFilterButton } from "@/components/filter-sheet";
 import { SearchInput } from "@/components/search-input";
@@ -98,6 +99,10 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
       return nameCmp;
     });
 
+  // Brands with several root beers collapse into one expandable row; paging counts those rows.
+  const items = groupByBrand(rows, { byName: sort === "name" });
+  const openGroups = Boolean(params.q);
+
   const tastedCount = all.filter((r) => r.my_rating != null).length;
 
   return (
@@ -130,17 +135,18 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
         <>
           <FilterSummary count={rows.length} labels={activeFilterLabels(FILTERS, f)} clearHref={params.q ? `/directory?q=${encodeURIComponent(params.q)}` : "/directory"} />
           {view === "cards" ? (
-            <DirectoryCards rows={rows.slice(0, limit)} />
+            <DirectoryCards items={items.slice(0, limit)} openGroups={openGroups} />
           ) : (
             <DirectoryTable
-              rows={rows.slice(0, limit)}
+              items={items.slice(0, limit)}
+              openGroups={openGroups}
               sort={sort}
               sortHref={(next) =>
                 `/directory?${new URLSearchParams({ ...Object.fromEntries(Object.entries(sp).filter(([k, v]) => typeof v === "string" && k !== "limit") as [string, string][]), sort: next }).toString()}`
               }
             />
           )}
-          {rows.length > limit && (
+          {items.length > limit && (
             <div className="mt-5 flex flex-col items-center gap-1">
               <Link
                 scroll={false}
@@ -149,7 +155,7 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
               >
                 Show more
               </Link>
-              <p className="text-xs text-stone-400">Showing {limit} of {rows.length}</p>
+              <p className="text-xs text-stone-400">Showing {limit} of {items.length} brands and root beers</p>
             </div>
           )}
         </>
