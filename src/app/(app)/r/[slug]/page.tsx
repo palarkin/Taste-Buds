@@ -47,7 +47,7 @@ export default async function RootBeerPage(props: PageProps<"/r/[slug]">) {
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-3xl font-semibold text-brew-dark">{title}</h1>
             <p className="mt-1 text-sm text-stone-500">
-              {[rb.maker, rb.style, rb.sweetener, rb.origin].filter(Boolean).join(" · ") || "No details yet"}
+              {[rb.maker && `Brewed by ${rb.maker}`, rb.style, rb.sweetener, rb.origin].filter(Boolean).join(" · ") || "No details yet"}
               {rb.discontinued && <span className="ml-2 rounded bg-stone-800 px-1.5 py-0.5 text-xs font-semibold text-white">Discontinued</span>}
             </p>
             {rb.description && <p className="mt-3 text-stone-700">{rb.description}</p>}

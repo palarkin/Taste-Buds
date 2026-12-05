@@ -41,6 +41,8 @@ const tastingInput = z.object({
     .nullable()
     .optional(),
   purchasedFrom: z.string().trim().max(200).optional().transform((v) => v || null),
+  // Belongs to the root beer, not the tasting: fills the catalog's blank, or (admins) changes it.
+  brewingCompany: z.string().trim().max(120).optional(), // left out = leave the catalog alone
 });
 
 /** Create or update the signed-in member's entry for a root beer. */
@@ -50,7 +52,8 @@ export async function saveTasting(input: z.input<typeof tastingInput>) {
   if (!parsed.success) return { error: parsed.error.issues[0].message } as const;
   const data = parsed.data;
 
-  const { place, price, ...fields } = data;
+  const { place, price, brewingCompany, ...fields } = data;
+  await saveBrewingCompany(data.rootBeerId, brewingCompany, user.isAdmin);
   const locationId = !place ? null : "locationId" in place ? place.locationId : await resolvePlace(place, user.id);
 
   const values = { ...fields, locationId, priceCents: price, purchasedFrom: locationId ? null : fields.purchasedFrom };
@@ -81,6 +84,17 @@ export async function saveTasting(input: z.input<typeof tastingInput>) {
 
   revalidatePath("/", "layout");
   return { id: row.id } as const;
+}
+
+async function saveBrewingCompany(rootBeerId: string, input: string | undefined, isAdmin: boolean) {
+  if (input === undefined) return;
+  const value = input || null;
+  if (value === null && !isAdmin) return;
+  const [rb] = await db.select({ maker: schema.rootBeers.maker }).from(schema.rootBeers).where(eq(schema.rootBeers.id, rootBeerId));
+  if (!rb || rb.maker === value) return;
+  // Members fill a blank; changing or clearing a saved one is an admin's call.
+  if (rb.maker && !isAdmin) return;
+  await db.update(schema.rootBeers).set({ maker: value }).where(eq(schema.rootBeers.id, rootBeerId));
 }
 
 async function ownTasting(tastingId: string, userId: string) {

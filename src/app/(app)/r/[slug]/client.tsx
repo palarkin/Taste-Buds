@@ -119,7 +119,7 @@ export function CatalogTools({ rb }: { rb: RB }) {
       <form action={action} className="mt-4 grid gap-3 sm:grid-cols-2">
         {f("brand", "Brand")}
         {f("name", "Name / variety")}
-        {f("maker", "Maker")}
+        {f("maker", "Brewing company")}
         {f("style", "Style")}
         {f("sweetener", "Sweetener")}
         {f("origin", "Origin")}

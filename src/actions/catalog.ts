@@ -7,13 +7,31 @@ import { db, schema } from "@/db";
 import { assertUser } from "@/lib/session";
 import { searchCatalog } from "@/lib/queries";
 import { searchKey } from "@/lib/normalize";
-import { insertRootBeer, rootBeerInput } from "@/lib/catalog";
+import { brewingCompanyForBrand, insertRootBeer, rootBeerInput } from "@/lib/catalog";
 import { linkBarcode } from "@/lib/catalog-import";
 import { mergeRootBeerInto } from "@/lib/duplicates";
 
 export async function searchRootBeers(q: string) {
   await assertUser();
   return searchCatalog(q, 8);
+}
+
+/** Suggested brewing company for a brand someone is typing into the "new root beer" form. */
+export async function suggestBrewingCompanyFor(brand: string) {
+  await assertUser();
+  return brewingCompanyForBrand(brand.slice(0, 80));
+}
+
+/**
+ * The brewing company to show for a picked root beer: the one saved on it, else a suggestion.
+ * `canEdit` is false when one is saved and the member isn't an admin (only admins change catalog details).
+ */
+export async function brewingCompanyForRootBeer(id: string) {
+  const user = await assertUser();
+  const [rb] = await db.select({ brand: schema.rootBeers.brand, maker: schema.rootBeers.maker }).from(schema.rootBeers).where(eq(schema.rootBeers.id, id));
+  if (!rb) return { value: null, saved: false, canEdit: false };
+  if (rb.maker) return { value: rb.maker, saved: true, canEdit: user.isAdmin };
+  return { value: await brewingCompanyForBrand(rb.brand), saved: false, canEdit: true };
 }
 
 export async function createRootBeer(input: z.input<typeof rootBeerInput> & { barcode?: string | null }) {

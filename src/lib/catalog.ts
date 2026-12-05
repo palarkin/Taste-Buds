@@ -1,8 +1,9 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { searchKey, slugify } from "@/lib/normalize";
+import { suggestBrewingCompany } from "@/lib/brewing-companies";
 
 const opt = z.string().trim().max(120).optional().transform((v) => v || null);
 
@@ -37,3 +38,12 @@ export async function insertRootBeer(input: z.infer<typeof rootBeerInput>, userI
   return rb;
 }
 
+
+/** Best guess at a brand's brewing company: what the club recorded for that brand, else the built-in list. */
+export async function brewingCompanyForBrand(brand: string) {
+  const recorded = await db
+    .select({ brand: schema.rootBeers.brand, maker: schema.rootBeers.maker })
+    .from(schema.rootBeers)
+    .where(isNotNull(schema.rootBeers.maker));
+  return suggestBrewingCompany(brand, recorded as { brand: string; maker: string }[]);
+}

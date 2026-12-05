@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Plus, ScanBarcode, Search, X } from "lucide-react";
-import { createRootBeer, searchRootBeers } from "@/actions/catalog";
+import { createRootBeer, searchRootBeers, suggestBrewingCompanyFor } from "@/actions/catalog";
 import { attachBarcode } from "@/actions/catalog-sources";
 import { BarcodeScanner } from "./barcode-scanner";
 import { displayName } from "@/lib/normalize";
@@ -181,13 +181,37 @@ function NewRootBeerForm({
   pending: boolean;
   error: string | null;
   onCancel: () => void;
-  onSubmit: (d: { brand: string; name: string; style: string; sweetener: string; origin: string }) => void;
+  onSubmit: (d: { brand: string; name: string; maker: string; style: string; sweetener: string; origin: string }) => void;
 }) {
-  const [d, setD] = useState({ brand: initialBrand.trim(), name: initialName, style: "", sweetener: "", origin: "" });
+  const [d, setD] = useState({ brand: initialBrand.trim(), name: initialName, maker: "", style: "", sweetener: "", origin: "" });
+  // Suggest the brewing company from the brand until the member types their own.
+  const makerTouched = useRef(false);
+  const brand = d.brand.trim();
+  useEffect(() => {
+    if (makerTouched.current) return;
+    let live = true;
+    const t = setTimeout(async () => {
+      const suggestion = brand ? await suggestBrewingCompanyFor(brand) : null;
+      if (live && !makerTouched.current) setD((cur) => ({ ...cur, maker: suggestion ?? "" }));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [brand]);
   const field = (k: keyof typeof d, label: string, placeholder = "") => (
     <div>
       <label className="label" htmlFor={`nrb-${k}`}>{label}</label>
-      <input id={`nrb-${k}`} className="input" value={d[k]} placeholder={placeholder} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+      <input
+        id={`nrb-${k}`}
+        className="input"
+        value={d[k]}
+        placeholder={placeholder}
+        onChange={(e) => {
+          if (k === "maker") makerTouched.current = true;
+          setD({ ...d, [k]: e.target.value });
+        }}
+      />
     </div>
   );
   return (
@@ -197,6 +221,7 @@ function NewRootBeerForm({
       <div className="grid gap-3 sm:grid-cols-2">
         {field("brand", "Brand *", "Sprecher")}
         {field("name", "Name / variety", "Root Beer")}
+        {field("maker", "Brewing company", "Sprecher Brewing Company")}
         {field("style", "Style", "Craft, Mainstream, Diet…")}
         {field("sweetener", "Sweetener", "Cane sugar, HFCS, Honey…")}
         {field("origin", "Origin", "Wisconsin")}

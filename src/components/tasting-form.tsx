@@ -1,10 +1,11 @@
 "use client";
 
 import { useConfirm } from "@/components/confirm-dialog";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, ImagePlus, Loader2, Star, Trash2, X } from "lucide-react";
 import { deleteMedia, deleteTasting, moveMediaFirst, saveTasting } from "@/actions/tastings";
+import { brewingCompanyForRootBeer } from "@/actions/catalog";
 import { prepareFile, uploadMedia, type PreparedFile } from "@/lib/client/media";
 import { today } from "@/lib/format";
 import { RatingSlider } from "./rating-slider";
@@ -53,6 +54,24 @@ export function TastingForm(props: TastingFormProps) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef<HTMLInputElement>(null);
   const dateTouched = useRef(props.mode === "edit");
+  // Brewing company lives on the root beer: filled from the catalog (or a suggestion) whenever the pick changes.
+  const [brewingCompany, setBrewingCompany] = useState("");
+  const [brewing, setBrewing] = useState<{ forId: string; saved: boolean; canEdit: boolean } | null>(null);
+  const rootBeerId = rootBeer?.id ?? null;
+
+  useEffect(() => {
+    if (!rootBeerId) return;
+    let live = true;
+    brewingCompanyForRootBeer(rootBeerId).then((r) => {
+      if (!live) return;
+      setBrewingCompany(r.value ?? "");
+      setBrewing({ forId: rootBeerId, saved: r.saved, canEdit: r.canEdit });
+    });
+    return () => {
+      live = false;
+    };
+  }, [rootBeerId]);
+  const brewingReady = brewing !== null && brewing.forId === rootBeerId;
 
   const duplicateId = props.mode === "new" && rootBeer ? props.alreadyLogged?.[rootBeer.id] : undefined;
 
@@ -83,6 +102,7 @@ export function TastingForm(props: TastingFormProps) {
       purchasedOn,
       price,
       purchasedFrom,
+      brewingCompany: brewingReady && brewing.canEdit ? brewingCompany : undefined,
       place: !place ? null : place.kind === "club" ? { locationId: place.id } : { externalId: place.externalId, name: place.name, address: place.address, lat: place.lat, lng: place.lng, category: place.category },
     });
     if ("error" in res && res.error) {
@@ -126,6 +146,26 @@ export function TastingForm(props: TastingFormProps) {
           <p className="font-semibold">{rootBeer.brand} {rootBeer.name !== "Root Beer" && rootBeer.name}</p>
         ) : (
           <RootBeerPicker value={rootBeer} onChange={setRootBeer} allowScan />
+        )}
+        {rootBeer && (
+          <div className="mt-4">
+            <label className="label" htmlFor="brewingCompany">Brewing company</label>
+            <input
+              id="brewingCompany"
+              className="input read-only:bg-stone-50 read-only:text-stone-600"
+              value={brewingReady ? brewingCompany : ""}
+              placeholder={brewingReady ? "Who makes it? (optional)" : "Looking it up…"}
+              readOnly={!brewingReady || !brewing.canEdit}
+              maxLength={120}
+              onChange={(e) => setBrewingCompany(e.target.value)}
+            />
+            {brewingReady && brewing.saved && !brewing.canEdit && (
+              <p className="mt-1.5 text-xs text-stone-500">From the club catalog. An admin can change it on the root beer&apos;s page.</p>
+            )}
+            {brewingReady && !brewing.saved && brewingCompany && (
+              <p className="mt-1.5 text-xs text-stone-500">Filled in from the brand. Fix it if it&apos;s wrong; saving adds it to the club catalog.</p>
+            )}
+          </div>
         )}
         {duplicateId && (
           <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
