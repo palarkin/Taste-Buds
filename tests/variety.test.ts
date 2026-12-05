@@ -68,12 +68,15 @@ describe("names", () => {
     expect(tidyStyle("diet")).toBe("Diet");
     expect(tidyStyle("")).toBe("Original");
     expect(tidyStyle("zero")).toBe("Zero Sugar");
-    expect(tidyStyle("Caffeine Free")).toBe("Caffeine Free");
+    expect(tidyStyle("Caffeine Free")).toBe("Other");
+    expect(tidyStyle("Zero/Sugar Free")).toBe("Zero Sugar");
+    expect(tidyStyle("Low Sugar")).toBe("Low Sugar");
+    expect(tidyStyle("probiotic")).toBe("Probiotic");
     expect(tidyType("sarsaparilla")).toBe("Sarsaparilla");
     expect(tidyType("")).toBe("Root Beer");
     expect(tidyType("Birch")).toBe("Birch Beer");
     expect(tidyType("Ginger")).toBe("Ginger Beer");
-    expect(tidyType("seltzer")).toBe("Seltzer");
+    expect(tidyType("seltzer")).toBe("Other");
     expect(splitVariety({ brand: "Bundaberg", name: "Ginger Root Beer" })).toMatchObject({ name: "Ginger", type: "Root Beer" });
   });
 });

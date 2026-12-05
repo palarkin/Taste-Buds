@@ -125,6 +125,14 @@ export function CatalogTools({ rb }: { rb: RB }) {
   const f = (name: keyof RB, label: string, placeholder = "", list?: string) => (
     <div><label className="label" htmlFor={`rb-${name}`}>{label}</label><input id={`rb-${name}`} name={name} defaultValue={(rb[name] as string) ?? ""} placeholder={placeholder} list={list} className="input" /></div>
   );
+  const choice = (name: "type" | "style", label: string, options: string[]) => (
+    <div>
+      <label className="label" htmlFor={`rb-${name}`}>{label}</label>
+      <select id={`rb-${name}`} name={name} defaultValue={options.includes(rb[name]) ? rb[name] : "Other"} className="input">
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </div>
+  );
   return (
     <details className="card p-5">
       <summary className="cursor-pointer font-display text-lg font-semibold text-brew-dark">Edit catalog details</summary>
@@ -132,10 +140,8 @@ export function CatalogTools({ rb }: { rb: RB }) {
         {f("brand", "Brand")}
         {f("brewingCompany", "Brewing company (for every root beer of this brand)")}
         {f("name", "Root beer", "Blank for the brand's main one")}
-        {f("type", "Type", "Root Beer", "rb-types")}
-        <datalist id="rb-types">{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
-        {f("style", "Style", "Original", "rb-styles")}
-        <datalist id="rb-styles">{STYLES.map((st) => <option key={st} value={st} />)}</datalist>
+        {choice("type", "Type", TYPES)}
+        {choice("style", "Style", STYLES)}
         {f("sweetener", "Sweetener")}
         {f("origin", "Origin")}
         <div className="sm:col-span-2"><label className="label" htmlFor="rb-description">Description</label><textarea id="rb-description" name="description" defaultValue={rb.description ?? ""} className="input min-h-20" /></div>

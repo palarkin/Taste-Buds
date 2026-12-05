@@ -2,7 +2,7 @@
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
-import { backfillVarieties } from "./backfill.mjs";
+import { backfillVarieties, tidyChoices } from "./backfill.mjs";
 
 // Neon's Vercel integration names these DATABASE_URL* or POSTGRES_URL* depending on setup.
 const raw =
@@ -36,6 +36,8 @@ try {
   await migrate(drizzle(pool), { migrationsFolder: "drizzle" });
   const converted = await backfillVarieties(pool);
   if (converted) console.log(`✓ Converted ${converted.rootBeers} root beers into ${converted.brandsCreated} new brands (${converted.duplicateNames} names now shared by more than one entry: see Settings → Duplicates)`);
+  const tidied = await tidyChoices(pool);
+  if (tidied) console.log(`✓ Moved ${tidied} root beers onto the Type/Style lists`);
   console.log("✓ Database is up to date");
 } catch (e) {
   const cause = e?.cause ?? e;

@@ -5,7 +5,7 @@
 //   - search keys rebuilt from the new parts, so imports keep matching
 // Safe to run on every build and start: it only touches rows that haven't been converted.
 // Uses the same rules as the app (src/lib/variety.mjs).
-import { brandKey, catalogKey, splitVariety } from "../src/lib/variety.mjs";
+import { STYLES, TYPES, brandKey, catalogKey, splitVariety, tidyStyle, tidyType } from "../src/lib/variety.mjs";
 
 function mostCommon(values, tieBreak) {
   const counts = new Map();
@@ -82,4 +82,18 @@ export async function backfillVarieties(pool) {
   } finally {
     if (client !== pool) client.release();
   }
+}
+
+/**
+ * Type and Style are fixed lists. Moves any value that isn't on them to its choice ("Zero/Sugar Free"
+ * -> Zero Sugar, "Caffeine Free" -> Other) and rebuilds those rows' search keys. Safe to run every time.
+ * @param {{ query: (text: string, values?: unknown[]) => Promise<{ rows: any[] }> }} pool
+ */
+export async function tidyChoices(pool) {
+  const { rows } = await pool.query(`SELECT id, brand, name, type, style FROM root_beers WHERE NOT (type = ANY($1)) OR NOT (style = ANY($2))`, [TYPES, STYLES]);
+  for (const r of rows) {
+    const parts = { brand: r.brand, name: r.name, type: tidyType(r.type), style: tidyStyle(r.style) };
+    await pool.query(`UPDATE root_beers SET type = $2, style = $3, search_key = $4 WHERE id = $1`, [r.id, parts.type, parts.style, catalogKey(parts)]);
+  }
+  return rows.length;
 }

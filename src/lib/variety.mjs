@@ -5,16 +5,17 @@
 // The catalog is:  Brewing company (on the brand)  >  Brand  >  Root beer + Type + Style
 //   Brand      "Mug"
 //   Root beer  the product line: "" for the brand's flagship, else e.g. "Floats Vanilla Howler"
-//   Type       Root Beer, Birch Beer, Sarsaparilla or Spruce Beer
-//   Style      Original, Diet, Zero Sugar, Sugar Free…
+//   Type       one of TYPES (Root Beer, Birch Beer, Sarsaparilla…, or Other)
+//   Style      one of STYLES (Original, Diet, Zero Sugar…, or Other)
 // Each Root beer + Type + Style combination is its own entry that members rate.
 // Names skip the defaults: "Mug", "Mug Diet", "Mug Floats Vanilla Howler · Diet", "A-Treat Birch Beer".
 
 export const DEFAULT_TYPE = "Root Beer";
-/** Suggested types. Anything else typed in (a sheet's "Seltzer") is kept as written. */
-export const TYPES = ["Root Beer", "Birch Beer", "Sarsaparilla", "Spruce Beer", "Ginger Beer"];
+export const OTHER = "Other";
+/** The fixed choices. Anything else (a sheet's "Seltzer") becomes Other. */
+export const TYPES = ["Root Beer", "Birch Beer", "Sarsaparilla", "Spruce Beer", "Ginger Beer", OTHER];
 export const DEFAULT_STYLE = "Original";
-export const STYLES = ["Original", "Diet", "Zero Sugar", "Sugar Free"];
+export const STYLES = ["Original", "Diet", "Zero Sugar", "Sugar Free", "Low Sugar", "Probiotic", "Prebiotic", OTHER];
 
 const FILLER = /\b(root\s*beer|rootbeer|soda|pop|craft|old\s*fashioned|the)\b/g;
 
@@ -52,9 +53,10 @@ const STYLE_RULES = [
   { style: "Zero Sugar", re: /\bzero(\s*sugar)?\b/i },
   { style: "Sugar Free", re: /\b(sugar[\s-]*free|no\s*sugar)\b/i },
   { style: "Diet", re: /\bdiet\b/i },
+  { style: "Low Sugar", re: /\b(low|less|reduced)[\s-]*sugar\b/i },
 ];
 
-/** Canonical spelling of a type or style a person typed ("diet" -> "Diet"); unknown styles are kept as typed. */
+/** The choice a typed type or style means ("diet" -> "Diet", "Zero/Sugar Free" -> "Zero Sugar"); anything else is Other. */
 export function tidyType(value) {
   const v = String(value ?? "").trim();
   if (!v) return DEFAULT_TYPE;
@@ -64,14 +66,15 @@ export function tidyType(value) {
   return (
     TYPES.find((t) => t.toLowerCase() === v.toLowerCase()) ??
     TYPE_RULES.find((r) => r.re.test(v))?.type ??
-    v.replace(/\s+/g, " ").slice(0, 40).replace(/\b[a-z]/g, (c) => c.toUpperCase())
+    OTHER
   );
 }
 
 export function tidyStyle(value) {
   const v = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!v || /^(original|regular|classic|normal)$/i.test(v)) return DEFAULT_STYLE;
-  return STYLES.find((s) => s.toLowerCase() === v.toLowerCase()) ?? STYLE_RULES.find((r) => r.re.test(v))?.style ?? v.slice(0, 40);
+  if (/^(pro|pre)biotic/i.test(v)) return /^pro/i.test(v) ? "Probiotic" : "Prebiotic";
+  return STYLES.find((s) => s.toLowerCase() === v.toLowerCase()) ?? STYLE_RULES.find((r) => r.re.test(v))?.style ?? OTHER;
 }
 
 /**
@@ -114,9 +117,16 @@ export function splitVariety({ brand = "", name = "", hint = null, type = null, 
   if (rest && brand && normalizeName(rest) === normalizeName(brand)) rest = "";
   return {
     name: rest.slice(0, 80),
-    type: type ? tidyType(type) : foundType ?? DEFAULT_TYPE,
-    style: style ? tidyStyle(style) : foundStyle ?? DEFAULT_STYLE,
+    // A chosen type/style wins, except the default a dropdown starts on: "Diet Root Beer" typed with
+    // Style left on Original is still Diet.
+    type: pick(type && tidyType(type), foundType, DEFAULT_TYPE),
+    style: pick(style && tidyStyle(style), foundStyle, DEFAULT_STYLE),
   };
+}
+
+function pick(chosen, found, fallback) {
+  if (chosen && chosen !== fallback) return chosen;
+  return found ?? fallback;
 }
 
 /** What a root beer is called within its brand: "Floats Vanilla Howler · Diet", "Birch Beer", "Diet", or "Original". */

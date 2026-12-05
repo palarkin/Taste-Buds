@@ -1,4 +1,5 @@
 export declare const DEFAULT_TYPE: "Root Beer";
+export declare const OTHER: "Other";
 export declare const TYPES: string[];
 export declare const DEFAULT_STYLE: "Original";
 export declare const STYLES: string[];

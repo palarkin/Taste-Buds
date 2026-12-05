@@ -8,7 +8,8 @@ import type { ImportChange } from "@/db/schema";
 import { assertUser } from "@/lib/session";
 import { searchCatalog, type CatalogHit } from "@/lib/queries";
 import { insertRootBeer, lookupKey } from "@/lib/catalog";
-import { catalogKey, displayName } from "@/lib/normalize";
+import { brandKey, catalogKey, displayName } from "@/lib/normalize";
+import { nameKey, suggestSpellings, type NameCount, type SpellingSuggestion } from "@/lib/spelling";
 
 export type MatchResult = {
   key: string;
@@ -26,10 +27,14 @@ export async function matchLabels(labels: { key: string; brand: string; name: st
   for (const l of labels.slice(0, 2000)) {
     const candidates = await searchCatalog(displayName(l), 5);
     // Exact means same brand, root beer, type and style ("Mug Diet" never matches plain "Mug").
-    const { key } = await lookupKey(l);
+    const { key, type, style } = await lookupKey(l);
     const exact = candidates.find((c) => catalogKey(c) === key);
-    const top = exact ?? candidates[0];
-    const score = exact ? 1 : (top?.score ?? 0);
+    // Only suggest the same brand ("Cove Zero Sugar" is never "A&W Zero Sugar"; brand typos are fixed
+    // in the spelling step), and only auto-match the same type and style.
+    const lb = brandKey(l.brand);
+    const top = exact ?? candidates.find((c) => brandKey(c.brand) === lb);
+    const sameVariety = top && top.type === type && top.style === style;
+    const score = exact ? 1 : !top ? 0 : sameVariety ? top.score : Math.min(top.score, AUTO - 0.01);
     out.push({
       key: l.key,
       candidates,
@@ -37,6 +42,17 @@ export async function matchLabels(labels: { key: string; brand: string; name: st
     });
   }
   return out;
+}
+
+/** Brands and brewing companies in the file that look like misspellings of ones we have (or of each other). */
+export async function checkSpellings(input: { brands: NameCount[]; companies: NameCount[] }): Promise<{ brands: SpellingSuggestion[]; companies: SpellingSuggestion[] }> {
+  await assertUser();
+  const known = await db.select({ name: schema.brands.name, company: schema.brands.brewingCompany }).from(schema.brands);
+  const companies = [...new Set(known.map((k) => k.company?.trim()).filter((c): c is string => !!c))];
+  return {
+    brands: suggestSpellings(input.brands.slice(0, 3000), known.map((k) => k.name)),
+    companies: suggestSpellings(input.companies.slice(0, 3000), companies),
+  };
 }
 
 /** The signed-in member's current ratings, keyed by root beer id (used to spot conflicts). */
@@ -105,13 +121,18 @@ export async function commitImport(input: z.input<typeof commitInput>) {
     const brandOf = new Map(
       (await tx.select({ id: schema.rootBeers.id, brandId: schema.rootBeers.brandId }).from(schema.rootBeers).where(inArray(schema.rootBeers.id, rowIds))).map((x) => [x.id, x.brandId]),
     );
+    // "The Coca Cola Company" is saved as the "The Coca-Cola Company" we already have.
+    const saved = new Map<string, string>();
+    for (const b of await tx.select({ c: schema.brands.brewingCompany }).from(schema.brands)) if (b.c) saved.set(nameKey(b.c), b.c);
     let companiesAdded = 0;
     for (const [i, r] of rows.entries()) {
       const brandId = brandOf.get(rowIds[i]);
       if (!r.brewingCompany || !brandId) continue;
+      const company = saved.get(nameKey(r.brewingCompany)) ?? r.brewingCompany;
+      saved.set(nameKey(company), company);
       const res = await tx
         .update(schema.brands)
-        .set({ brewingCompany: r.brewingCompany })
+        .set({ brewingCompany: company })
         .where(and(eq(schema.brands.id, brandId), isNull(schema.brands.brewingCompany)))
         .returning({ id: schema.brands.id });
       companiesAdded += res.length;

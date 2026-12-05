@@ -3,7 +3,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import path from "node:path";
 import * as schema from "./schema";
-import { backfillVarieties } from "../../scripts/backfill.mjs";
+import { backfillVarieties, tidyChoices } from "../../scripts/backfill.mjs";
 
 // Local dev: `npm run dev` starts a local Postgres and sets DATABASE_URL (see scripts/dev.mjs).
 // On Vercel: DATABASE_URL comes from the Neon integration. See HANDOFF.md.
@@ -28,6 +28,7 @@ export const db: DB = g.__tbDb ?? (g.__tbDb = create());
 export function runMigrations() {
   g.__tbMigrated ??= migrate(db, { migrationsFolder: path.join(process.cwd(), "drizzle") }).then(async () => {
     await backfillVarieties(db.$client);
+    await tidyChoices(db.$client);
   });
   return g.__tbMigrated;
 }

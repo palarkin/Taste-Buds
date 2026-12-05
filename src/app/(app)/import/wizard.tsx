@@ -17,19 +17,22 @@ import {
   type ParsedRow,
   type Scale,
 } from "@/lib/import/parse";
-import { commitImport, getMyRatings, matchLabels, type MatchResult } from "@/actions/import";
+import { checkSpellings, commitImport, getMyRatings, matchLabels, type MatchResult } from "@/actions/import";
+import type { SpellingSuggestion } from "@/lib/spelling";
 import { formatRating } from "@/lib/format";
 import { Segmented, Switch } from "@/components/filter-sheet";
 import { displayName } from "@/lib/normalize";
 
 type Sheet = { name: string; data: unknown[][] };
-type Step = "upload" | "map" | "match" | "review" | "done";
+type Step = "upload" | "map" | "spelling" | "match" | "review" | "done";
+type Spellings = { brands: SpellingSuggestion[]; companies: SpellingSuggestion[] };
 type Decision = { kind: "existing"; id: string } | { kind: "new" } | { kind: "skip" };
 type Group = { key: string; brand: string; name: string; type: string; style: string; count: number; sample: string };
 
 const STEPS: { id: Step; label: string }[] = [
   { id: "upload", label: "Upload" },
   { id: "map", label: "Columns" },
+  { id: "spelling", label: "Spelling" },
   { id: "match", label: "Match" },
   { id: "review", label: "Review" },
 ];
@@ -52,6 +55,9 @@ export function ImportWizard() {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ created: number; updated: number; skipped: number; newRootBeers: number; companiesAdded: number } | null>(null);
   const [matchFilter, setMatchFilter] = useState<"review" | "all">("review");
+  const [spellings, setSpellings] = useState<Spellings>({ brands: [], companies: [] });
+  // Chosen spelling per name in the file ("b:Baumiester" -> "Baumeister"); missing = keep as typed.
+  const [fixes, setFixes] = useState<Record<string, string>>({});
 
   const sheet = sheets[sheetIdx];
   const headers = useMemo(() => (sheet?.data[headerRow] ?? []).map((h) => String(h ?? "").trim()), [sheet, headerRow]);
@@ -59,9 +65,20 @@ export function ImportWizard() {
     () => (sheet ? buildRows(sheet.data, headerRow, mapping, scale, extraCols, headers) : []),
     [sheet, headerRow, mapping, scale, extraCols, headers],
   );
+  // Rows with the spelling fixes applied. Everything from matching on uses these.
+  const fixedRows: ParsedRow[] = useMemo(
+    () =>
+      rows.map((r) => {
+        const brand = fixes[`b:${r.brand}`] ?? r.brand;
+        const brewingCompany = r.brewingCompany ? (fixes[`c:${r.brewingCompany}`] ?? r.brewingCompany) : r.brewingCompany;
+        if (brand === r.brand && brewingCompany === r.brewingCompany) return r;
+        return { ...r, brand, brewingCompany, label: brand !== r.brand ? displayName({ ...r, brand }) : r.label };
+      }),
+    [rows, fixes],
+  );
   const groups: Group[] = useMemo(() => {
     const m = new Map<string, Group>();
-    for (const r of rows) {
+    for (const r of fixedRows) {
       if (!r.brand || r.rating == null) continue;
       const key = labelKey(r);
       const g = m.get(key);
@@ -69,7 +86,7 @@ export function ImportWizard() {
       else m.set(key, { key, brand: r.brand, name: r.name, type: r.type, style: r.style, count: 1, sample: r.label });
     }
     return [...m.values()];
-  }, [rows]);
+  }, [fixedRows]);
 
   function configureSheet(s: Sheet) {
     const h = findHeaderRow(s.data);
@@ -108,11 +125,50 @@ export function ImportWizard() {
     }
   }
 
-  async function runMatching() {
+  async function runSpellingCheck() {
     setError(null);
-    setBusy(`Matching ${groups.length} root beers against the catalog…`);
+    setBusy("Checking spellings…");
     try {
-      const [res, mine] = await Promise.all([matchLabels(groups.map((g) => ({ key: g.key, brand: g.brand, name: g.name, type: g.type, style: g.style }))), getMyRatings()]);
+      const tally = (values: (string | null | undefined)[]) => {
+        const m = new Map<string, number>();
+        for (const v of values) if (v) m.set(v, (m.get(v) ?? 0) + 1);
+        return [...m].map(([name, count]) => ({ name, count }));
+      };
+      const usable = rows.filter((r) => r.brand && r.rating != null);
+      const res = await checkSpellings({ brands: tally(usable.map((r) => r.brand)), companies: tally(usable.map((r) => r.brewingCompany)) });
+      setSpellings(res);
+      const picked: Record<string, string> = {};
+      for (const s of res.brands) if (s.likely) picked[`b:${s.from}`] = s.to;
+      for (const s of res.companies) if (s.likely) picked[`c:${s.from}`] = s.to;
+      setFixes(picked);
+      if (res.brands.length + res.companies.length === 0) await runMatching(rowsWith(picked));
+      else setStep("spelling");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  // Groups for a given set of fixes, for when matching runs before fixedRows re-renders.
+  function rowsWith(f: Record<string, string>) {
+    const m = new Map<string, Group>();
+    for (const r of rows) {
+      if (!r.brand || r.rating == null) continue;
+      const brand = f[`b:${r.brand}`] ?? r.brand;
+      const key = labelKey({ ...r, brand });
+      const g = m.get(key);
+      if (g) g.count++;
+      else m.set(key, { key, brand, name: r.name, type: r.type, style: r.style, count: 1, sample: r.label });
+    }
+    return [...m.values()];
+  }
+
+  async function runMatching(forGroups: Group[] = groups) {
+    setError(null);
+    setBusy(`Matching ${forGroups.length} root beers against the catalog…`);
+    try {
+      const [res, mine] = await Promise.all([matchLabels(forGroups.map((g) => ({ key: g.key, brand: g.brand, name: g.name, type: g.type, style: g.style }))), getMyRatings()]);
       const byKey = Object.fromEntries(res.map((r) => [r.key, r]));
       setMatches(byKey);
       setMyRatings(mine);
@@ -132,7 +188,7 @@ export function ImportWizard() {
 
   // Final row list with target + conflict status.
   const plan = useMemo(() => {
-    return rows.map((r) => {
+    return fixedRows.map((r) => {
       const key = r.brand ? labelKey(r) : "";
       const d = decisions[key];
       if (!r.brand || r.rating == null || !d || d.kind === "skip") return { r, key, status: "skip" as const, existing: null as number | null };
@@ -142,7 +198,7 @@ export function ImportWizard() {
       if (existing === r.rating) return { r, key, status: "same" as const, existing };
       return { r, key, status: "conflict" as const, existing };
     });
-  }, [rows, decisions, myRatings]);
+  }, [fixedRows, decisions, myRatings]);
 
   const counts = {
     new: plan.filter((p) => p.status === "new").length,
@@ -329,7 +385,7 @@ export function ImportWizard() {
           </div>
 
           <div className="flex gap-2">
-            <button className="btn-primary" disabled={!hasName || mapping.rating == null || !!busy || groups.length === 0} onClick={runMatching}>Next: match root beers</button>
+            <button className="btn-primary" disabled={!hasName || mapping.rating == null || !!busy || groups.length === 0} onClick={runSpellingCheck}>Next: check spellings</button>
             <button className="btn-ghost" onClick={() => { setStep("upload"); setSheets([]); }}>Choose a different file</button>
           </div>
           {(!hasName || mapping.rating == null) && <p className="text-sm text-amber-700">Pick at least a root beer (or brand) column and a rating column.</p>}
@@ -384,6 +440,61 @@ export function ImportWizard() {
           )}
           <div className="mt-4 flex gap-2">
             <button className="btn-primary" onClick={() => setStep("review")}>Next: review</button>
+            <button className="btn-ghost" onClick={() => setStep(spellings.brands.length + spellings.companies.length ? "spelling" : "map")}>Back</button>
+          </div>
+        </div>
+      )}
+
+      {step === "spelling" && (
+        <div className="card p-5">
+          <h3 className="font-semibold text-brew-dark">Check spellings</h3>
+          <p className="text-sm text-stone-500">
+            These look like other spellings of names we already have. Pick which to use, and your file stays as it is.
+            Likely typos are already set to the suggested name.
+          </p>
+          {(
+            [
+              ["b", "Brands", spellings.brands],
+              ["c", "Brewing companies", spellings.companies],
+            ] as const
+          ).map(([kind, title, list]) =>
+            list.length ? (
+              <div key={kind} className="mt-4">
+                <p className="label">{title}</p>
+                <ul className="divide-y divide-crema/70 rounded-xl border border-crema">
+                  {list.map((s) => {
+                    const id = `${kind}:${s.from}`;
+                    return (
+                      <li key={id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                        <div className="min-w-40 flex-1">
+                          <p className="font-medium">{s.from}</p>
+                          <p className="text-xs text-stone-500">
+                            {s.count === 1 ? "1 row" : `${s.count} rows`} ·{" "}
+                            {s.likely ? <span className="text-amber-700">Looks like a typo</span> : <span className="text-sky-700">Maybe the same?</span>}
+                          </p>
+                        </div>
+                        <select
+                          className="input max-w-xs"
+                          value={fixes[id] ? "fix" : "keep"}
+                          onChange={(e) => {
+                            const next = { ...fixes };
+                            if (e.target.value === "fix") next[id] = s.to;
+                            else delete next[id];
+                            setFixes(next);
+                          }}
+                        >
+                          <option value="fix">Use &ldquo;{s.to}&rdquo; {s.inCatalog ? "(in the catalog)" : "(also in your file)"}</option>
+                          <option value="keep">Keep &ldquo;{s.from}&rdquo;</option>
+                        </select>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null,
+          )}
+          <div className="mt-5 flex gap-2">
+            <button className="btn-primary" disabled={!!busy} onClick={() => runMatching()}>Next: match root beers</button>
             <button className="btn-ghost" onClick={() => setStep("map")}>Back</button>
           </div>
         </div>

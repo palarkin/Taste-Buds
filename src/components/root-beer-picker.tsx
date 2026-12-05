@@ -222,13 +222,15 @@ function NewRootBeerForm({
         {field("name", "Root beer", "Leave blank for the brand's main one", "e.g. Floats Vanilla Howler")}
         <div>
           <label className="label" htmlFor="nrb-type">Type</label>
-          <input id="nrb-type" className="input" list="nrb-types" value={d.type} placeholder={DEFAULT_TYPE} onChange={(e) => set("type", e.target.value)} />
-          <datalist id="nrb-types">{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
+          <select id="nrb-type" className="input" value={d.type || DEFAULT_TYPE} onChange={(e) => set("type", e.target.value)}>
+            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
         </div>
         <div>
           <label className="label" htmlFor="nrb-style">Style</label>
-          <input id="nrb-style" className="input" list="nrb-styles" value={d.style} placeholder={DEFAULT_STYLE} onChange={(e) => set("style", e.target.value)} />
-          <datalist id="nrb-styles">{STYLES.map((st) => <option key={st} value={st} />)}</datalist>
+          <select id="nrb-style" className="input" value={d.style || DEFAULT_STYLE} onChange={(e) => set("style", e.target.value)}>
+            {STYLES.map((st) => <option key={st} value={st}>{st}</option>)}
+          </select>
         </div>
         {field("sweetener", "Sweetener", "Cane sugar, HFCS, Honey…")}
         {field("origin", "Origin", "Wisconsin")}
