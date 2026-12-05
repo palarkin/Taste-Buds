@@ -13,7 +13,7 @@ import { activeFilterLabels, option, readFilters, type FilterSection } from "@/l
 
 export const metadata = { title: "Directory" };
 
-function directoryFilters(styles: string[], sweeteners: string[]): FilterSection[] {
+function directoryFilters(types: string[], styles: string[], sweeteners: string[]): FilterSection[] {
   const sections: FilterSection[] = [
     {
       title: "Sort by",
@@ -51,7 +51,8 @@ function directoryFilters(styles: string[], sweeteners: string[]): FilterSection
       ],
     },
   ];
-  if (styles.length) sections.push({ title: "Style", fields: [{ type: "list", key: "style", defaultValue: "", options: [option("", "Any style"), ...styles.map((v) => option(v, v))] }] });
+  if (types.length > 1) sections.push({ title: "Type", fields: [{ type: "list", key: "type", defaultValue: "", options: [option("", "Any type"), ...types.map((v) => option(v, v))] }] });
+  if (styles.length > 1) sections.push({ title: "Style", fields: [{ type: "list", key: "style", defaultValue: "", options: [option("", "Any style"), ...styles.map((v) => option(v, v))] }] });
   if (sweeteners.length) sections.push({ title: "Sweetener", fields: [{ type: "list", key: "sweetener", defaultValue: "", options: [option("", "Any sweetener"), ...sweeteners.map((v) => option(v, v))] }] });
   return sections;
 }
@@ -65,8 +66,8 @@ function str(v: string | string[] | undefined) {
 export default async function DirectoryPage(props: PageProps<"/directory">) {
   const user = await requireUser();
   const sp = await props.searchParams;
-  const [all, styles, sweeteners] = await Promise.all([directoryRows(user.id), distinctValues("style"), distinctValues("sweetener")]);
-  const FILTERS = directoryFilters(styles, sweeteners);
+  const [all, types, styles, sweeteners] = await Promise.all([directoryRows(user.id), distinctValues("type"), distinctValues("style"), distinctValues("sweetener")]);
+  const FILTERS = directoryFilters(types, styles, sweeteners);
   const f = readFilters(FILTERS, sp);
   const params = {
     q: str(sp.q).trim(),
@@ -74,6 +75,7 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
     fav: f.fav === "1",
     online: f.online === "1",
     min: Number(f.min) || 0,
+    type: f.type,
     style: f.style,
     sweetener: f.sweetener,
   };
@@ -83,11 +85,12 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
 
   const q = params.q.toLowerCase();
   const rows = all
-    .filter((r) => !q || `${r.brand} ${r.name} ${r.style ?? ""} ${r.origin ?? ""}`.toLowerCase().includes(q))
+    .filter((r) => !q || `${displayName(r)} ${r.type} ${r.style} ${r.brewing_company ?? ""} ${r.origin ?? ""}`.toLowerCase().includes(q))
     .filter((r) => params.status === "all" || (params.status === "tasted" ? r.my_rating != null : r.my_rating == null))
     .filter((r) => !params.fav || r.is_favorite)
     .filter((r) => !params.online || r.link_count > 0)
     .filter((r) => !params.min || (r.my_rating ?? -1) >= params.min)
+    .filter((r) => !params.type || r.type === params.type)
     .filter((r) => !params.style || r.style === params.style)
     .filter((r) => !params.sweetener || r.sweetener === params.sweetener)
     .sort((a, b) => {
@@ -116,7 +119,7 @@ export default async function DirectoryPage(props: PageProps<"/directory">) {
       <div className="mb-3 flex items-center gap-2">
         <form className="flex-1" action="/directory">
           {Object.entries(f).map(([k, v]) => (v ? <input key={k} type="hidden" name={k} value={v} /> : null))}
-          <SearchInput name="q" defaultValue={params.q} placeholder="Search brand, style, origin" />
+          <SearchInput name="q" defaultValue={params.q} placeholder="Search brand, root beer, brewing company" />
         </form>
         <UrlFilterButton sections={FILTERS} values={f} />
         <ViewToggle scope="directory" value={view} />

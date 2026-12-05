@@ -6,7 +6,8 @@ import { CardGrid, CardImage, RatingBadge, Thumb } from "@/components/ui";
 import { DataTable, RowLink, Td, Th, Thead, Tr } from "@/components/data-table";
 import { FavoriteButton } from "@/components/favorite-button";
 import type { DirectoryRow } from "@/lib/queries";
-import { variationLabel, type BrandItem } from "@/lib/brand-groups";
+import { type BrandItem } from "@/lib/brand-groups";
+import { variantLabel } from "@/lib/variety.mjs";
 import { BrandGroupCard, BrandGroupRows } from "./brand-group";
 
 // The first photo among a brand's root beers stands for the brand.
@@ -25,9 +26,9 @@ export function DirectoryCards({ items, openGroups }: { items: BrandItem<Directo
         item.kind === "single" ? (
           <DirectoryCard key={item.row.id} r={item.row} />
         ) : (
-          <BrandGroupCard key={item.key} brand={item.brand} count={item.rows.length} thumbUrl={groupThumb(item.rows)} defaultOpen={openGroups}>
+          <BrandGroupCard key={item.key} brand={item.brand} company={item.rows[0].brewing_company} count={item.rows.length} thumbUrl={groupThumb(item.rows)} defaultOpen={openGroups}>
             {item.rows.map((r) => (
-              <DirectoryCard key={r.id} r={r} label={variationLabel(r)} />
+              <DirectoryCard key={r.id} r={r} label={variantLabel(r)} />
             ))}
           </BrandGroupCard>
         ),
@@ -51,7 +52,7 @@ function DirectoryCard({ r, label }: { r: DirectoryRow; label?: string }) {
       </CardImage>
       <div className="flex flex-1 flex-col p-3.5">
         <p className="font-semibold leading-snug text-ink">{title}</p>
-        <p className="mt-0.5 truncate text-xs text-stone-500">{[r.style, r.sweetener, r.origin].filter(Boolean).join(" · ") || " "}</p>
+        <p className="mt-0.5 truncate text-xs text-stone-500">{[r.sweetener, r.origin].filter(Boolean).join(" · ") || " "}</p>
         <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 pt-3 text-xs text-stone-600">
           {r.rater_count > 0 && (
             <span className="flex items-center gap-1" title="Club average">
@@ -68,7 +69,7 @@ function DirectoryCard({ r, label }: { r: DirectoryRow; label?: string }) {
   );
 }
 
-const COLUMNS = 9;
+const COLUMNS = 8;
 
 export function DirectoryTable({ items, openGroups, sort, sortHref }: { items: BrandItem<DirectoryRow>[]; openGroups: boolean; sort: string; sortHref: (s: string) => string }) {
   return (
@@ -77,7 +78,6 @@ export function DirectoryTable({ items, openGroups, sort, sortHref }: { items: B
         <Th href={sortHref("name")} active={sort === "name"} dir="asc">Root beer</Th>
         <Th href={sortHref("my")} active={sort === "my"} align="center">Rank</Th>
         <Th href={sortHref("avg")} active={sort === "avg"} align="center"><abbr title="Club average" className="no-underline">AVG</abbr></Th>
-        <Th className="hidden md:table-cell">Style</Th>
         <Th className="hidden lg:table-cell">Sweetener</Th>
         <Th className="hidden xl:table-cell">Origin</Th>
         <Th href={sortHref("price")} active={sort === "price"} dir="asc" align="right" className="hidden sm:table-cell">Online</Th>
@@ -89,9 +89,9 @@ export function DirectoryTable({ items, openGroups, sort, sortHref }: { items: B
           item.kind === "single" ? (
             <DirectoryTableRow key={item.row.id} r={item.row} />
           ) : (
-            <BrandGroupRows key={item.key} brand={item.brand} count={item.rows.length} thumbUrl={groupThumb(item.rows)} columns={COLUMNS} defaultOpen={openGroups}>
+            <BrandGroupRows key={item.key} brand={item.brand} company={item.rows[0].brewing_company} count={item.rows.length} thumbUrl={groupThumb(item.rows)} columns={COLUMNS} defaultOpen={openGroups}>
               {item.rows.map((r) => (
-                <DirectoryTableRow key={r.id} r={r} label={variationLabel(r)} />
+                <DirectoryTableRow key={r.id} r={r} label={variantLabel(r)} />
               ))}
             </BrandGroupRows>
           ),
@@ -115,7 +115,6 @@ function DirectoryTableRow({ r, label }: { r: DirectoryRow; label?: string }) {
       <Td align="center" className="whitespace-nowrap text-stone-600">
         {r.rater_count > 0 ? <>{formatRating(avg(r))} <span className="text-xs text-stone-400">({r.rater_count})</span></> : <span className="text-stone-300">–</span>}
       </Td>
-      <Td className="hidden whitespace-nowrap text-stone-600 md:table-cell">{r.style ?? <span className="text-stone-300">–</span>}</Td>
       <Td className="hidden whitespace-nowrap text-stone-600 lg:table-cell">{r.sweetener ?? <span className="text-stone-300">–</span>}</Td>
       <Td className="hidden whitespace-nowrap text-stone-600 xl:table-cell">{r.origin ?? <span className="text-stone-300">–</span>}</Td>
       <Td align="right" className="hidden whitespace-nowrap text-stone-600 sm:table-cell">

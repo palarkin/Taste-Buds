@@ -36,7 +36,7 @@ function leaderboardFilters(memberCount: number, styles: string[]): FilterSectio
       ],
     },
   ];
-  if (styles.length) sections.push({ title: "Style", fields: [{ type: "list", key: "style", defaultValue: "", options: [option("", "Any style"), ...styles.map((v) => option(v, v))] }] });
+  if (styles.length > 1) sections.push({ title: "Style", fields: [{ type: "list", key: "style", defaultValue: "", options: [option("", "Any style"), ...styles.map((v) => option(v, v))] }] });
   return sections;
 }
 

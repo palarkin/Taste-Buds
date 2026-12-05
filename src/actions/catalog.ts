@@ -6,8 +6,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertUser } from "@/lib/session";
 import { searchCatalog } from "@/lib/queries";
-import { searchKey } from "@/lib/normalize";
-import { brewingCompanyForBrand, insertRootBeer, rootBeerInput } from "@/lib/catalog";
+import { brewingCompanyForBrand, catalogFields, ensureBrand, insertRootBeer, lookupKey, rootBeerInput } from "@/lib/catalog";
 import { linkBarcode } from "@/lib/catalog-import";
 import { mergeRootBeerInto } from "@/lib/duplicates";
 
@@ -23,26 +22,36 @@ export async function suggestBrewingCompanyFor(brand: string) {
 }
 
 /**
- * The brewing company to show for a picked root beer: the one saved on it, else a suggestion.
+ * The brewing company to show for a picked root beer: the one saved on its brand, else a suggestion.
  * `canEdit` is false when one is saved and the member isn't an admin (only admins change catalog details).
  */
 export async function brewingCompanyForRootBeer(id: string) {
   const user = await assertUser();
-  const [rb] = await db.select({ brand: schema.rootBeers.brand, maker: schema.rootBeers.maker }).from(schema.rootBeers).where(eq(schema.rootBeers.id, id));
+  const [rb] = await db
+    .select({ brand: schema.rootBeers.brand, company: schema.brands.brewingCompany })
+    .from(schema.rootBeers)
+    .leftJoin(schema.brands, eq(schema.brands.id, schema.rootBeers.brandId))
+    .where(eq(schema.rootBeers.id, id));
   if (!rb) return { value: null, saved: false, canEdit: false };
-  if (rb.maker) return { value: rb.maker, saved: true, canEdit: user.isAdmin };
+  if (rb.company) return { value: rb.company, saved: true, canEdit: user.isAdmin };
   return { value: await brewingCompanyForBrand(rb.brand), saved: false, canEdit: true };
 }
 
-export async function createRootBeer(input: z.input<typeof rootBeerInput> & { barcode?: string | null }) {
+export async function createRootBeer(input: z.input<typeof rootBeerInput> & { barcode?: string | null; brewingCompany?: string | null }) {
   const user = await assertUser();
-  const { barcode, ...fields } = input;
+  const { barcode, brewingCompany, ...fields } = input;
   const parsed = rootBeerInput.safeParse(fields);
   if (!parsed.success) return { error: parsed.error.issues[0].message } as const;
-  const rb = await insertRootBeer(parsed.data, user.id);
+  // The same brand + root beer + type + style may already be there under another spelling.
+  const { key } = await lookupKey(parsed.data);
+  const [existing] = await db.select().from(schema.rootBeers).where(eq(schema.rootBeers.searchKey, key));
+  const rb = existing ?? (await insertRootBeer(parsed.data, user.id));
+  // Members fill a brand's blank brewing company; changing a saved one is an admin's job.
+  const company = brewingCompany?.trim().slice(0, 120);
+  if (company) await ensureBrand(rb.brand, db, company);
   if (barcode) await linkBarcode(barcode, rb.id, user.id);
   revalidatePath("/directory");
-  return { rootBeer: { id: rb.id, slug: rb.slug, brand: rb.brand, name: rb.name } } as const;
+  return { rootBeer: { id: rb.id, slug: rb.slug, brand: rb.brand, name: rb.name, type: rb.type, style: rb.style } } as const;
 }
 
 export async function updateRootBeer(id: string, _: unknown, formData: FormData) {
@@ -50,14 +59,23 @@ export async function updateRootBeer(id: string, _: unknown, formData: FormData)
   if (!user.isAdmin) return { error: "Only admins can edit catalog details." };
   const parsed = rootBeerInput.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const f = await catalogFields(parsed.data);
+  const fields = { brandId: f.brandId, brand: f.brand, name: f.name, type: f.type, style: f.style, searchKey: f.searchKey };
+  const [clash] = await db.select({ id: schema.rootBeers.id }).from(schema.rootBeers).where(eq(schema.rootBeers.searchKey, fields.searchKey));
+  if (clash && clash.id !== id) return { error: "Another catalog entry already has that brand, root beer, type and style. Merge them instead (below)." };
   await db
     .update(schema.rootBeers)
     .set({
-      ...parsed.data,
+      ...fields,
+      sweetener: parsed.data.sweetener,
+      origin: parsed.data.origin,
+      description: parsed.data.description,
       discontinued: formData.get("discontinued") === "on",
-      searchKey: searchKey(parsed.data.brand, parsed.data.name),
     })
     .where(eq(schema.rootBeers.id, id));
+  // The brewing company belongs to the brand, so this changes it for all of the brand's root beers.
+  const company = String(formData.get("brewingCompany") ?? "").trim().slice(0, 120) || null;
+  await db.update(schema.brands).set({ brewingCompany: company }).where(eq(schema.brands.id, fields.brandId));
   revalidatePath("/", "layout");
   return { ok: true };
 }

@@ -1,11 +1,20 @@
 // Pure helpers for turning outside catalog data into Taste Buds entries. Unit-tested in tests/catalog-import.test.ts.
+import { splitVariety } from "../variety.mjs";
 
+/** An outside product as a catalog entry: brand, root beer ("" = flagship), type and style (see lib/variety.mjs). */
 export type CatalogCandidate = {
   brand: string;
   name: string;
-  style: string | null;
+  type: string;
+  style: string;
   sweetener: string | null;
 };
+
+/** Parsers first read a brand, a raw product name and a hint ("Diet", "Birch beer"); this splits the rest the same way logging does. */
+function structured(c: { brand: string; name: string; style: string | null; sweetener: string | null }): CatalogCandidate {
+  const v = splitVariety({ brand: c.brand, name: c.name, hint: c.style });
+  return { brand: c.brand, name: v.name, type: v.type, style: v.style, sweetener: c.sweetener };
+}
 
 const TYPE_RE = /\b(root ?beer|birch ?beer|sarsaparilla|sasparilla|spruce ?beer)\b/i;
 const DIET_RE = /\b(diet|zero|sugar[- ]free|no sugar|0 sugar|light|lite)\b/i;
@@ -96,7 +105,7 @@ export function fromOpenFoodFacts(p: {
   name = tidyCase(name);
 
   const ingredients = p.ingredients_text || (p.ingredients_tags ?? []).join(" ").replace(/en:|fr:|-/g, " ");
-  return { brand, name, style: styleFor(rawName), sweetener: detectSweetener(ingredients) };
+  return structured({ brand, name, style: styleFor(rawName), sweetener: detectSweetener(ingredients) });
 }
 
 const SUFFIX_WORDS = /^(co\.?|company|brewing|brewery|brewhouse|breweries|beverages?|bottling|works|soda|sodas|pop|foods|inc\.?|ltd\.?|llc|distributing|drinks|pub)$/i;
@@ -153,7 +162,7 @@ export function fromRootBeerBarrel(title: string, category: "root" | "birch" | "
         : category === "other"
           ? styleFor(t) ?? "Other"
           : styleFor(t);
-  return { brand, name, style, sweetener: null };
+  return structured({ brand, name, style, sweetener: null });
 }
 
 /** UPC/EAN codes: digits only, 8–14 long. Normalizes UPC-A (12) and EAN-13 with a leading 0 to the same key. */

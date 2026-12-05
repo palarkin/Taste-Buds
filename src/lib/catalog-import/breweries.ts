@@ -1,7 +1,7 @@
 import "server-only";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { searchKey } from "@/lib/normalize";
+import { lookupKey } from "@/lib/catalog";
 import verified from "@/data/verified-brewery-root-beer.json";
 
 // Breweries confirmed to have their own root beer: the root beer is in our catalog (from a published
@@ -26,7 +26,7 @@ export async function importVerifiedBreweries(userId: string): Promise<BreweryIm
     // Resolve the brewery's root beers in this database by name (ids differ between databases).
     const rootBeerIds: string[] = [];
     for (const rb of b.rootBeers) {
-      const [row] = await db.select({ id: schema.rootBeers.id }).from(schema.rootBeers).where(eq(schema.rootBeers.searchKey, searchKey(rb.brand, rb.name)));
+      const [row] = await db.select({ id: schema.rootBeers.id }).from(schema.rootBeers).where(eq(schema.rootBeers.searchKey, (await lookupKey(rb)).key));
       if (row) rootBeerIds.push(row.id);
     }
     const checked = new Date(`${b.evidence.checkedOn}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });

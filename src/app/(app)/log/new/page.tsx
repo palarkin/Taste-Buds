@@ -15,7 +15,7 @@ export default async function NewTastingPage(props: PageProps<"/log/new">) {
   const [log, preset] = await Promise.all([
     myLog(user.id),
     slug
-      ? db.select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name })
+      ? db.select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
           .from(schema.rootBeers).where(eq(schema.rootBeers.slug, slug)).then((r) => r[0] ?? null)
       : null,
   ]);

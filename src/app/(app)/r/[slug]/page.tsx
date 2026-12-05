@@ -7,6 +7,7 @@ import { ExternalLink, MapPin, Pencil, Plus, UserRound } from "lucide-react";
 import { requireUser } from "@/lib/session";
 import { rootBeerDetail } from "@/lib/queries";
 import { displayName } from "@/lib/normalize";
+import { DEFAULT_STYLE, DEFAULT_TYPE } from "@/lib/variety.mjs";
 import { formatDate, formatPrice, formatRating } from "@/lib/format";
 import { FreshnessLabel, RatingBadge } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
@@ -17,7 +18,10 @@ import { Tabs } from "@/components/tabs";
 
 export async function generateMetadata(props: PageProps<"/r/[slug]">) {
   const { slug } = await props.params;
-  const [rb] = await db.select({ brand: schema.rootBeers.brand, name: schema.rootBeers.name }).from(schema.rootBeers).where(eq(schema.rootBeers.slug, slug));
+  const [rb] = await db
+    .select({ brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
+    .from(schema.rootBeers)
+    .where(eq(schema.rootBeers.slug, slug));
   return { title: rb ? displayName(rb) : "Root beer" };
 }
 
@@ -47,7 +51,9 @@ export default async function RootBeerPage(props: PageProps<"/r/[slug]">) {
           <div className="min-w-0 flex-1">
             <h1 className="font-display text-3xl font-semibold text-brew-dark">{title}</h1>
             <p className="mt-1 text-sm text-stone-500">
-              {[rb.maker && `Brewed by ${rb.maker}`, rb.style, rb.sweetener, rb.origin].filter(Boolean).join(" · ") || "No details yet"}
+              {[rb.brewingCompany && `Brewed by ${rb.brewingCompany}`, rb.type !== DEFAULT_TYPE && rb.type, rb.style !== DEFAULT_STYLE && rb.style, rb.sweetener, rb.origin]
+                .filter(Boolean)
+                .join(" · ") || "No details yet"}
               {rb.discontinued && <span className="ml-2 rounded bg-stone-800 px-1.5 py-0.5 text-xs font-semibold text-white">Discontinued</span>}
             </p>
             {rb.description && <p className="mt-3 text-stone-700">{rb.description}</p>}
@@ -239,7 +245,7 @@ export default async function RootBeerPage(props: PageProps<"/r/[slug]">) {
         />
       </section>
 
-      {user.isAdmin && <CatalogTools rb={{ id: rb.id, brand: rb.brand, name: rb.name, maker: rb.maker, style: rb.style, sweetener: rb.sweetener, origin: rb.origin, description: rb.description, discontinued: rb.discontinued }} />}
+      {user.isAdmin && <CatalogTools rb={{ id: rb.id, brand: rb.brand, brewingCompany: rb.brewingCompany, name: rb.name, type: rb.type, style: rb.style, sweetener: rb.sweetener, origin: rb.origin, description: rb.description, discontinued: rb.discontinued }} />}
     </div>
   );
 }

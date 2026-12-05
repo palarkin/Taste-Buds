@@ -5,6 +5,7 @@ import { searchCatalog } from "@/lib/queries";
 import { upsertCatalogEntry } from "./index";
 import { splitLabel } from "@/lib/import/parse";
 import { cleanProductTitle, isRootBeerProduct, packSize, photoMatches, productMatches } from "./retail-parse";
+import { splitVariety } from "@/lib/variety.mjs";
 import { peelVariety } from "./parse";
 
 // Finds where root beers can be bought online from credible specialty soda retailers.
@@ -169,11 +170,12 @@ export async function syncRetailers(userId: string): Promise<RetailResult> {
         : splitLabel(cleaned);
       const split = peelVariety(raw.brand, raw.name);
       if (split.brand.length >= 2) {
+        const rawName = split.name.replace(/^[-–:,\s]+/, "") || "Root Beer";
         const created = await upsertCatalogEntry(
           {
             brand: split.brand,
-            name: split.name.replace(/^[-–:,\s]+/, "") || "Root Beer",
-            style: null,
+            ...splitVariety({ brand: split.brand, name: rawName }),
+            rawName,
             sweetener: null,
             photo: o.image ? { url: o.image, title: o.title, brand: vendor, source: `retailer:${o.retailer.name}`, sourceUrl: o.url } : null,
             sourceUrl: o.url,
@@ -208,7 +210,7 @@ export async function syncRetailers(userId: string): Promise<RetailResult> {
   const needImage = new Map(
     (
       await db
-        .select({ id: schema.rootBeers.id, brand: schema.rootBeers.brand, name: schema.rootBeers.name })
+        .select({ id: schema.rootBeers.id, brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
         .from(schema.rootBeers)
         .where(and(inArray(schema.rootBeers.id, [...byRootBeer.keys()]), sql`${schema.rootBeers.imageUrl} IS NULL`, eq(schema.rootBeers.imageLocked, false)))
     ).map((r) => [r.id, r]),

@@ -16,8 +16,13 @@ function Chevron({ open }: { open: boolean }) {
   return <ChevronDown className={`h-5 w-5 shrink-0 text-stone-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />;
 }
 
+function Company({ name }: { name: string | null }) {
+  return name ? <span className="block truncate text-xs font-normal text-stone-500">{name}</span> : null;
+}
+
 export function BrandGroupRows({
   brand,
+  company,
   count,
   thumbUrl,
   columns,
@@ -25,6 +30,7 @@ export function BrandGroupRows({
   children,
 }: {
   brand: string;
+  company: string | null;
   count: number;
   thumbUrl: string | null;
   columns: number;
@@ -49,6 +55,7 @@ export function BrandGroupRows({
             >
               {brand}
               <Count n={count} />
+              <Company name={company} />
               <span className="sr-only">{open ? ", hide its root beers" : ", show its root beers"}</span>
             </button>
             <Chevron open={open} />
@@ -62,12 +69,14 @@ export function BrandGroupRows({
 
 export function BrandGroupCard({
   brand,
+  company,
   count,
   thumbUrl,
   defaultOpen = false,
   children,
 }: {
   brand: string;
+  company: string | null;
   count: number;
   thumbUrl: string | null;
   defaultOpen?: boolean;
@@ -80,6 +89,7 @@ export function BrandGroupCard({
       <span className="min-w-0 flex-1 font-semibold leading-snug text-ink">
         {brand}
         <Count n={count} />
+        <Company name={company} />
       </span>
       <Chevron open={open} />
     </button>
@@ -95,7 +105,7 @@ export function BrandGroupCard({
                 {brand}
                 <Count n={count} />
               </span>
-              <span className="mt-0.5 block text-xs text-stone-500">{count} root beers</span>
+              <span className="mt-0.5 block truncate text-xs text-stone-500">{company ?? `${count} root beers`}</span>
             </span>
             <Chevron open={false} />
           </span>

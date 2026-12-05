@@ -2,7 +2,8 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { searchCatalog } from "@/lib/queries";
-import { displayName, searchKey } from "@/lib/normalize";
+import { catalogKey, displayName } from "@/lib/normalize";
+import { lookupKey } from "@/lib/catalog";
 import { upsertCatalogEntry } from "./index";
 import { fromRootBeerBarrel } from "./parse";
 import { productMatches } from "./retail-parse";
@@ -124,13 +125,13 @@ export async function classifyItem(item: ListItem): Promise<Classified> {
   const base = { ...item, brand: c.brand, name: c.name };
 
   const [exact] = await db
-    .select({ brand: schema.rootBeers.brand, name: schema.rootBeers.name })
+    .select({ brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
     .from(schema.rootBeers)
-    .where(eq(schema.rootBeers.searchKey, searchKey(c.brand, c.name)));
+    .where(eq(schema.rootBeers.searchKey, (await lookupKey(c)).key));
   if (exact) return { ...base, status: "existing", match: displayName(exact) };
 
   const hits = await searchCatalog(item.title, 8);
-  const strict = hits.find((h) => productMatches({ title: item.title }, h) || productMatches({ title: `${h.brand} ${h.name}` }, c));
+  const strict = hits.find((h) => productMatches({ title: item.title }, h) || productMatches({ title: displayName(h) }, c));
   if (strict) return { ...base, status: "existing", match: displayName(strict) };
   // Anything reasonably close is treated as a possible duplicate and left for a person to decide.
   if (hits[0] && hits[0].score >= 0.45) return { ...base, status: "similar", match: displayName(hits[0]) };
@@ -143,7 +144,7 @@ export async function previewLists() {
   const classified: Classified[] = [];
   for (const item of items) {
     const c = candidate(item.title);
-    const key = c ? searchKey(c.brand, c.name) : item.title.toLowerCase();
+    const key = c ? catalogKey(c) : item.title.toLowerCase();
     if (seen.has(key)) continue; // the same root beer listed by more than one source
     seen.add(key);
     classified.push(await classifyItem(item));
@@ -161,8 +162,10 @@ export async function addListItems(items: ListItem[], userId: string) {
       skipped.push(`${item.title} (${c.status === "existing" ? "already in catalog" : `looks like ${c.match}`})`);
       continue;
     }
+    const parsed = candidate(item.title);
+    if (!parsed) continue;
     const r = await upsertCatalogEntry(
-      { brand: c.brand, name: c.name, style: candidate(item.title)?.style ?? null, sweetener: null, sourceUrl: item.url },
+      { ...parsed, sourceUrl: item.url },
       item.source,
       userId,
     );

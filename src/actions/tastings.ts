@@ -41,7 +41,7 @@ const tastingInput = z.object({
     .nullable()
     .optional(),
   purchasedFrom: z.string().trim().max(200).optional().transform((v) => v || null),
-  // Belongs to the root beer, not the tasting: fills the catalog's blank, or (admins) changes it.
+  // Belongs to the brand, not the tasting: fills the catalog's blank, or (admins) changes it.
   brewingCompany: z.string().trim().max(120).optional(), // left out = leave the catalog alone
 });
 
@@ -90,11 +90,15 @@ async function saveBrewingCompany(rootBeerId: string, input: string | undefined,
   if (input === undefined) return;
   const value = input || null;
   if (value === null && !isAdmin) return;
-  const [rb] = await db.select({ maker: schema.rootBeers.maker }).from(schema.rootBeers).where(eq(schema.rootBeers.id, rootBeerId));
-  if (!rb || rb.maker === value) return;
-  // Members fill a blank; changing or clearing a saved one is an admin's call.
-  if (rb.maker && !isAdmin) return;
-  await db.update(schema.rootBeers).set({ maker: value }).where(eq(schema.rootBeers.id, rootBeerId));
+  const [rb] = await db
+    .select({ brandId: schema.brands.id, company: schema.brands.brewingCompany })
+    .from(schema.rootBeers)
+    .innerJoin(schema.brands, eq(schema.brands.id, schema.rootBeers.brandId))
+    .where(eq(schema.rootBeers.id, rootBeerId));
+  if (!rb || rb.company === value) return;
+  // It belongs to the brand. Members fill a blank; changing or clearing a saved one is an admin's call.
+  if (rb.company && !isAdmin) return;
+  await db.update(schema.brands).set({ brewingCompany: value }).where(eq(schema.brands.id, rb.brandId));
 }
 
 async function ownTasting(tastingId: string, userId: string) {

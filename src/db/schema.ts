@@ -39,16 +39,31 @@ export const users = pgTable("users", {
   createdAt: createdAt(),
 });
 
-// Shared catalog of root beers.
+// Brands ("Mug"), each made by a brewing company ("PepsiCo"). Spellings of one brand share a key
+// (see brandKey in lib/variety.mjs), so "A.J. Stephan's" and "AJ Stephans" are one brand.
+export const brands = pgTable("brands", {
+  id: id(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  brewingCompany: text("brewing_company"),
+  createdAt: createdAt(),
+});
+
+// Shared catalog. Each row is one Root beer + Type + Style of a brand, the thing members rate:
+// Mug (brand) · "Floats Vanilla Howler" (name; "" = the brand's flagship) · Root Beer (type) · Diet (style).
+// Naming rules: lib/variety.mjs.
 export const rootBeers = pgTable(
   "root_beers",
   {
     id: id(),
     slug: text("slug").notNull().unique(),
-    brand: text("brand").notNull(),
-    name: text("name").notNull().default("Root Beer"),
+    brandId: uuid("brand_id").references(() => brands.id, { onDelete: "restrict" }),
+    brand: text("brand").notNull(), // the brand's name, kept here for search and display
+    name: text("name").notNull().default(""),
+    // Replaced by brands.brewing_company; kept only so old data isn't lost. Not read or written.
     maker: text("maker"),
-    style: text("style"),
+    type: text("type").notNull().default("Root Beer"),
+    style: text("style").notNull().default("Original"),
     sweetener: text("sweetener"),
     origin: text("origin"),
     description: text("description"),
@@ -68,7 +83,7 @@ export const rootBeers = pgTable(
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("root_beers_search_trgm").using("gin", t.searchKey.op("gin_trgm_ops"))],
+  (t) => [index("root_beers_search_trgm").using("gin", t.searchKey.op("gin_trgm_ops")), index("root_beers_brand_id").on(t.brandId)],
 );
 
 // A root beer can have several barcodes (can, bottle, 4-pack, 12-pack…).
@@ -276,3 +291,10 @@ export type Tasting = typeof tastings.$inferSelect;
 export type Media = typeof media.$inferSelect;
 export type Location = typeof locations.$inferSelect;
 export type PurchaseLink = typeof purchaseLinks.$inferSelect;
+
+// One-time data conversions that need app code (see scripts/backfill.mjs). One row per finished step.
+export const dataMigrations = pgTable("data_migrations", {
+  id: text("id").primaryKey(),
+  doneAt: timestamp("done_at", { withTimezone: true }).notNull().defaultNow(),
+  summary: jsonb("summary"),
+});

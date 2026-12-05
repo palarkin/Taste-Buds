@@ -34,7 +34,7 @@ export function LogCards({ entries }: { entries: Entry[] }) {
             </CardImage>
             <div className="flex flex-1 flex-col p-4">
               <p className="text-[17px] leading-[22px] font-semibold text-ink">{displayName(e)}</p>
-              <p className="mt-1 text-[13px] text-stone-500">{[when(e), e.style].filter(Boolean).join(" · ")}</p>
+              <p className="mt-1 text-[13px] text-stone-500">{when(e)}</p>
               {e.notes && <p className="mt-2 line-clamp-2 text-[15px] leading-5 text-stone-600">{e.notes}</p>}
               {where(e) && (
                 <p className="mt-auto flex items-center gap-1 pt-2 text-[13px] text-stone-500">
@@ -58,7 +58,6 @@ export function LogTable({ entries, sort, sortHref }: { entries: Entry[]; sort: 
         <Th href={sortHref(sort === "rating" ? "lowest" : "rating")} active={sort === "rating" || sort === "lowest"} dir={sort === "lowest" ? "asc" : "desc"} align="center">Rating</Th>
         <Th href={sortHref("recent")} active={sort === "recent"}>Tasted</Th>
         <Th className="hidden md:table-cell">Got it at</Th>
-        <Th className="hidden lg:table-cell">Style</Th>
         <Th className="hidden sm:table-cell">Notes</Th>
       </Thead>
       <tbody>
@@ -76,7 +75,6 @@ export function LogTable({ entries, sort, sortHref }: { entries: Entry[]; sort: 
             <Td align="center"><RatingBadge rating={e.rating} size="sm" /></Td>
             <Td className="whitespace-nowrap text-stone-600">{when(e)}</Td>
             <Td className="hidden max-w-48 truncate text-stone-600 md:table-cell">{where(e) ?? <span className="text-stone-300">–</span>}</Td>
-            <Td className="hidden whitespace-nowrap text-stone-600 lg:table-cell">{e.style ?? <span className="text-stone-300">–</span>}</Td>
             <Td className="hidden max-w-xs truncate text-stone-500 sm:table-cell">{e.notes ?? <span className="text-stone-300">–</span>}</Td>
           </Tr>
         ))}

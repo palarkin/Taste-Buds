@@ -7,8 +7,8 @@ import { db, schema } from "@/db";
 import type { ImportChange } from "@/db/schema";
 import { assertUser } from "@/lib/session";
 import { searchCatalog, type CatalogHit } from "@/lib/queries";
-import { insertRootBeer } from "@/lib/catalog";
-import { searchKey } from "@/lib/normalize";
+import { insertRootBeer, lookupKey } from "@/lib/catalog";
+import { catalogKey, displayName } from "@/lib/normalize";
 
 export type MatchResult = {
   key: string;
@@ -20,13 +20,14 @@ const AUTO = 0.8;
 const SUGGEST = 0.4;
 
 /** For each distinct label in the file, find catalog candidates and a suggested decision. */
-export async function matchLabels(labels: { key: string; brand: string; name: string }[]): Promise<MatchResult[]> {
+export async function matchLabels(labels: { key: string; brand: string; name: string; type: string; style: string }[]): Promise<MatchResult[]> {
   await assertUser();
   const out: MatchResult[] = [];
   for (const l of labels.slice(0, 2000)) {
-    const q = `${l.brand} ${l.name === "Root Beer" ? "" : l.name}`.trim();
-    const candidates = await searchCatalog(q, 5);
-    const exact = candidates.find((c) => searchKey(c.brand, c.name) === searchKey(l.brand, l.name));
+    const candidates = await searchCatalog(displayName(l), 5);
+    // Exact means same brand, root beer, type and style ("Mug Diet" never matches plain "Mug").
+    const { key } = await lookupKey(l);
+    const exact = candidates.find((c) => catalogKey(c) === key);
     const top = exact ?? candidates[0];
     const score = exact ? 1 : (top?.score ?? 0);
     out.push({
@@ -55,7 +56,13 @@ const commitInput = z.object({
       z.object({
         target: z.union([
           z.object({ id: z.uuid() }),
-          z.object({ newKey: z.string(), brand: z.string().trim().min(1).max(80), name: z.string().trim().max(80) }),
+          z.object({
+            newKey: z.string(),
+            brand: z.string().trim().min(1).max(80),
+            name: z.string().trim().max(80),
+            type: z.string().trim().max(40).nullable(),
+            style: z.string().trim().max(40).nullable(),
+          }),
         ]),
         rating: z.number().min(0).max(10),
         notes: z.string().max(5000).nullable(),
@@ -84,7 +91,7 @@ export async function commitImport(input: z.input<typeof commitInput>) {
     for (const r of rows) {
       if ("newKey" in r.target && !newIds.has(r.target.newKey)) {
         const rb = await insertRootBeer(
-          { brand: r.target.brand, name: r.target.name || "Root Beer", maker: null, style: null, sweetener: null, origin: null, description: null },
+          { brand: r.target.brand, name: r.target.name, type: r.target.type, style: r.target.style, sweetener: null, origin: null, description: null },
           user.id,
           tx,
         );

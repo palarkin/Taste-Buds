@@ -1,5 +1,6 @@
 "use client";
 
+import { STYLES, TYPES } from "@/lib/variety.mjs";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -101,7 +102,18 @@ export function SightingForm({ rootBeerId }: { rootBeerId: string }) {
   );
 }
 
-type RB = { id: string; brand: string; name: string; maker: string | null; style: string | null; sweetener: string | null; origin: string | null; description: string | null; discontinued: boolean };
+type RB = {
+  id: string;
+  brand: string;
+  brewingCompany: string | null;
+  name: string;
+  type: string;
+  style: string;
+  sweetener: string | null;
+  origin: string | null;
+  description: string | null;
+  discontinued: boolean;
+};
 
 export function CatalogTools({ rb }: { rb: RB }) {
   const router = useRouter();
@@ -110,17 +122,24 @@ export function CatalogTools({ rb }: { rb: RB }) {
   const [merging, start] = useTransition();
   const [mergeError, setMergeError] = useState<string | null>(null);
   const [confirm, confirmDialog] = useConfirm();
-  const f = (name: keyof RB, label: string) => (
-    <div><label className="label" htmlFor={`rb-${name}`}>{label}</label><input id={`rb-${name}`} name={name} defaultValue={(rb[name] as string) ?? ""} className="input" /></div>
+  const f = (name: keyof RB, label: string, placeholder = "", list?: string) => (
+    <div><label className="label" htmlFor={`rb-${name}`}>{label}</label><input id={`rb-${name}`} name={name} defaultValue={(rb[name] as string) ?? ""} placeholder={placeholder} list={list} className="input" /></div>
   );
   return (
     <details className="card p-5">
       <summary className="cursor-pointer font-display text-lg font-semibold text-brew-dark">Edit catalog details</summary>
       <form action={action} className="mt-4 grid gap-3 sm:grid-cols-2">
         {f("brand", "Brand")}
-        {f("name", "Name / variety")}
-        {f("maker", "Brewing company")}
-        {f("style", "Style")}
+        {f("brewingCompany", "Brewing company (for every root beer of this brand)")}
+        {f("name", "Root beer", "Blank for the brand's main one")}
+        <div>
+          <label className="label" htmlFor="rb-type">Type</label>
+          <select id="rb-type" name="type" defaultValue={rb.type} className="input">
+            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        {f("style", "Style", "Original", "rb-styles")}
+        <datalist id="rb-styles">{STYLES.map((st) => <option key={st} value={st} />)}</datalist>
         {f("sweetener", "Sweetener")}
         {f("origin", "Origin")}
         <div className="sm:col-span-2"><label className="label" htmlFor="rb-description">Description</label><textarea id="rb-description" name="description" defaultValue={rb.description ?? ""} className="input min-h-20" /></div>

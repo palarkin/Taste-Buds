@@ -30,7 +30,8 @@ export type RootBeerSide = {
   brand: string;
   name: string;
   imageUrl: string | null;
-  style: string | null;
+  type: string;
+  style: string;
   source: string;
   tastings: number;
   places: number;
@@ -108,6 +109,7 @@ export async function rootBeerDuplicates(): Promise<DuplicatePair<RootBeerSide>[
       FROM root_beers a
       JOIN root_beers b ON a.id < b.id AND a.search_key % b.search_key
       WHERE similarity(a.search_key, b.search_key) >= 0.5
+        AND a.type = b.type AND a.style = b.style -- "Mug" and "Mug Diet" are different root beers
         AND NOT EXISTS (SELECT 1 FROM duplicate_dismissals d WHERE d.kind = 'rootbeer' AND d.a_id = a.id AND d.b_id = b.id)
       ORDER BY score DESC
       LIMIT ${LIMIT * 3}`),
@@ -117,9 +119,9 @@ export async function rootBeerDuplicates(): Promise<DuplicatePair<RootBeerSide>[
   if (!pairs.length) return [];
   const ids = [...new Set(pairs.flatMap((p) => [p.a_id, p.b_id]))];
   const sides = new Map(
-    rows<{ id: string; slug: string; brand: string; name: string; image_url: string | null; style: string | null; source: string; created_at: string; tastings: number; places: number; links: number; barcodes: number }>(
+    rows<{ id: string; slug: string; brand: string; name: string; type: string; style: string; image_url: string | null; source: string; created_at: string; tastings: number; places: number; links: number; barcodes: number }>(
       await db.execute(sql`
-        SELECT r.id, r.slug, r.brand, r.name, r.image_url, r.style, r.source, r.created_at,
+        SELECT r.id, r.slug, r.brand, r.name, r.type, r.style, r.image_url, r.source, r.created_at,
           (SELECT count(*)::int FROM tastings t WHERE t.root_beer_id = r.id) tastings,
           (SELECT count(*)::int FROM location_root_beers x WHERE x.root_beer_id = r.id) places,
           (SELECT count(*)::int FROM purchase_links pl WHERE pl.root_beer_id = r.id) links,
@@ -133,6 +135,7 @@ export async function rootBeerDuplicates(): Promise<DuplicatePair<RootBeerSide>[
         brand: r.brand,
         name: r.name,
         imageUrl: r.image_url,
+        type: r.type,
         style: r.style,
         source: r.source,
         tastings: r.tastings,
@@ -205,7 +208,7 @@ export async function mergeRootBeerInto(dropId: string, keepId: string, userId: 
 
     // Details only the merged-away entry had.
     const fill: Partial<typeof schema.rootBeers.$inferInsert> = {};
-    for (const k of ["maker", "style", "sweetener", "origin", "description", "sourceUrl"] as const) if (!keep[k] && drop[k]) fill[k] = drop[k];
+    for (const k of ["sweetener", "origin", "description", "sourceUrl"] as const) if (!keep[k] && drop[k]) fill[k] = drop[k];
     if (!keep.imageUrl && !keep.imageLocked && drop.imageUrl) {
       Object.assign(fill, { imageUrl: drop.imageUrl, imageSource: drop.imageSource, imageProductTitle: drop.imageProductTitle, imageSourceUrl: drop.imageSourceUrl });
     }

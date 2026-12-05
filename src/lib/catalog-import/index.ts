@@ -1,8 +1,8 @@
 import "server-only";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { uniqueSlug } from "@/lib/catalog";
-import { normalizeName, searchKey } from "@/lib/normalize";
+import { catalogFields, lookupKey, uniqueSlug } from "@/lib/catalog";
+import { legacyKey, normalizeName } from "@/lib/normalize";
 import { rootBeerAlias } from "@/lib/duplicates";
 import { fromOpenFoodFacts, fromRootBeerBarrel, normalizeBarcode, type CatalogCandidate } from "./parse";
 import { photoMatches } from "./retail-parse";
@@ -17,19 +17,21 @@ export type ImportResult = { created: number; updated: number; barcodes: number;
 
 // A photo always travels with the exact product it shows; it's only used if photoMatches() agrees.
 export type PhotoCandidate = { url: string; title: string; brand?: string | null; source: string; sourceUrl: string | null };
-type Entry = CatalogCandidate & { photo?: PhotoCandidate | null; sourceUrl?: string | null; barcodes?: string[] };
+// `rawName` is the product name as the source wrote it, before splitting: merge aliases saved by older
+// versions of the app were keyed on it.
+type Entry = CatalogCandidate & { photo?: PhotoCandidate | null; sourceUrl?: string | null; barcodes?: string[]; rawName?: string };
 
-function photoFields(photo: PhotoCandidate | null | undefined, entry: { brand: string; name: string }) {
+function photoFields(photo: PhotoCandidate | null | undefined, entry: { brand: string; name: string; type: string; style: string }) {
   if (!photo?.url || !photoMatches({ title: photo.title, brand: photo.brand }, entry)) return null;
   return { imageUrl: photo.url, imageSource: photo.source, imageProductTitle: photo.title.slice(0, 200), imageSourceUrl: photo.sourceUrl };
 }
 
 export async function upsertCatalogEntry(e: Entry, source: string, userId: string | null): Promise<{ id: string; status: "created" | "updated" | "unchanged"; barcodes: number }> {
-  const key = searchKey(e.brand, e.name);
+  const { key, label } = await lookupKey(e);
   let [existing] = await db.select().from(schema.rootBeers).where(eq(schema.rootBeers.searchKey, key));
   if (!existing) {
     // An admin merged this name into another entry: update that one instead of re-creating it.
-    const alias = await rootBeerAlias({ searchKey: key });
+    const alias = (await rootBeerAlias({ searchKey: key })) ?? (e.rawName != null ? await rootBeerAlias({ searchKey: legacyKey(e.brand, e.rawName) }) : null);
     if (alias) [existing] = await db.select().from(schema.rootBeers).where(eq(schema.rootBeers.id, alias.id));
   }
   let id: string;
@@ -38,7 +40,6 @@ export async function upsertCatalogEntry(e: Entry, source: string, userId: strin
   if (existing) {
     id = existing.id;
     const fill: Partial<typeof schema.rootBeers.$inferInsert> = {};
-    if (!existing.style && e.style) fill.style = e.style;
     if (!existing.sweetener && e.sweetener) fill.sweetener = e.sweetener;
     const pic = !existing.imageUrl && !existing.imageLocked ? photoFields(e.photo, existing) : null;
     if (pic) Object.assign(fill, pic);
@@ -48,19 +49,17 @@ export async function upsertCatalogEntry(e: Entry, source: string, userId: strin
       status = "updated";
     }
   } else {
-    const label = e.name.toLowerCase() === "root beer" ? e.brand : `${e.brand} ${e.name}`;
+    const f = await catalogFields(e);
+    const fields = { brandId: f.brandId, brand: f.brand, name: f.name, type: f.type, style: f.style, searchKey: f.searchKey };
     const [rb] = await db
       .insert(schema.rootBeers)
       .values({
-        brand: e.brand.slice(0, 80),
-        name: e.name.slice(0, 80),
-        style: e.style,
+        ...fields,
         sweetener: e.sweetener,
-        ...(photoFields(e.photo, { brand: e.brand, name: e.name }) ?? {}),
+        ...(photoFields(e.photo, fields) ?? {}),
         source,
         sourceUrl: e.sourceUrl ?? null,
         slug: await uniqueSlug(label),
-        searchKey: key,
         createdBy: userId,
       })
       .returning({ id: schema.rootBeers.id });
@@ -214,7 +213,7 @@ export async function importRootBeerBarrel(userId: string): Promise<ImportResult
 // ---------- barcode lookup ----------
 
 export type BarcodeLookup =
-  | { status: "found"; rootBeer: { id: string; slug: string; brand: string; name: string }; source: "club" | "openfoodfacts" }
+  | { status: "found"; rootBeer: { id: string; slug: string; brand: string; name: string; type: string; style: string }; source: "club" | "openfoodfacts" }
   | { status: "unknown"; barcode: string; suggestion: { brand: string; name: string } | null };
 
 /** Club catalog first; then Open Food Facts (adding the product to the catalog if it's a root beer style drink). */
@@ -224,7 +223,7 @@ export async function lookupBarcode(raw: string, userId: string): Promise<Barcod
   const alt = barcode.length === 12 ? `0${barcode}` : barcode;
 
   const [known] = await db
-    .select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name })
+    .select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
     .from(schema.rootBeerBarcodes)
     .innerJoin(schema.rootBeers, eq(schema.rootBeers.id, schema.rootBeerBarcodes.rootBeerId))
     .where(or(eq(schema.rootBeerBarcodes.barcode, barcode), eq(schema.rootBeerBarcodes.barcode, alt)));
@@ -243,7 +242,7 @@ export async function lookupBarcode(raw: string, userId: string): Promise<Barcod
         if (entry) {
           const r = await upsertCatalogEntry(entry, "openfoodfacts", userId);
           const [rb] = await db
-            .select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name })
+            .select({ id: schema.rootBeers.id, slug: schema.rootBeers.slug, brand: schema.rootBeers.brand, name: schema.rootBeers.name, type: schema.rootBeers.type, style: schema.rootBeers.style })
             .from(schema.rootBeers)
             .where(eq(schema.rootBeers.id, r.id));
           return { status: "found", rootBeer: rb, source: "openfoodfacts" };

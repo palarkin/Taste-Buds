@@ -25,7 +25,7 @@ import { displayName } from "@/lib/normalize";
 type Sheet = { name: string; data: unknown[][] };
 type Step = "upload" | "map" | "match" | "review" | "done";
 type Decision = { kind: "existing"; id: string } | { kind: "new" } | { kind: "skip" };
-type Group = { key: string; brand: string; name: string; count: number; sample: string };
+type Group = { key: string; brand: string; name: string; type: string; style: string; count: number; sample: string };
 
 const STEPS: { id: Step; label: string }[] = [
   { id: "upload", label: "Upload" },
@@ -63,10 +63,10 @@ export function ImportWizard() {
     const m = new Map<string, Group>();
     for (const r of rows) {
       if (!r.brand || r.rating == null) continue;
-      const key = labelKey(r.brand, r.name);
+      const key = labelKey(r);
       const g = m.get(key);
       if (g) g.count++;
-      else m.set(key, { key, brand: r.brand, name: r.name, count: 1, sample: r.label });
+      else m.set(key, { key, brand: r.brand, name: r.name, type: r.type, style: r.style, count: 1, sample: r.label });
     }
     return [...m.values()];
   }, [rows]);
@@ -112,7 +112,7 @@ export function ImportWizard() {
     setError(null);
     setBusy(`Matching ${groups.length} root beers against the catalog…`);
     try {
-      const [res, mine] = await Promise.all([matchLabels(groups.map((g) => ({ key: g.key, brand: g.brand, name: g.name }))), getMyRatings()]);
+      const [res, mine] = await Promise.all([matchLabels(groups.map((g) => ({ key: g.key, brand: g.brand, name: g.name, type: g.type, style: g.style }))), getMyRatings()]);
       const byKey = Object.fromEntries(res.map((r) => [r.key, r]));
       setMatches(byKey);
       setMyRatings(mine);
@@ -133,7 +133,7 @@ export function ImportWizard() {
   // Final row list with target + conflict status.
   const plan = useMemo(() => {
     return rows.map((r) => {
-      const key = r.brand ? labelKey(r.brand, r.name) : "";
+      const key = r.brand ? labelKey(r) : "";
       const d = decisions[key];
       if (!r.brand || r.rating == null || !d || d.kind === "skip") return { r, key, status: "skip" as const, existing: null as number | null };
       if (d.kind === "new") return { r, key, status: "new" as const, existing: null };
@@ -160,7 +160,7 @@ export function ImportWizard() {
         .map((p) => {
           const d = decisions[p.key] as Exclude<Decision, { kind: "skip" }>;
           return {
-            target: d.kind === "existing" ? { id: d.id } : { newKey: p.key, brand: p.r.brand, name: p.r.name },
+            target: d.kind === "existing" ? { id: d.id } : { newKey: p.key, brand: p.r.brand, name: p.r.name, type: p.r.type, style: p.r.style },
             rating: p.r.rating!,
             notes: p.r.notes,
             tastedOn: p.r.tastedOn,

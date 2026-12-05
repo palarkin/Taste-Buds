@@ -1,4 +1,14 @@
 import { normalizeName } from "@/lib/normalize";
+import { DEFAULT_STYLE, DEFAULT_TYPE } from "@/lib/variety.mjs";
+
+/** A catalog entry as matchers see it. Type and style count as words of the name ("Mug" + Diet = "Mug Diet"). */
+export type MatchEntry = { brand: string; name: string; type?: string | null; style?: string | null };
+
+function entryText(e: MatchEntry): string {
+  const type = e.type && e.type !== DEFAULT_TYPE ? e.type : "";
+  const style = e.style && e.style !== DEFAULT_STYLE ? e.style : "";
+  return [e.brand, e.name, type, style].filter(Boolean).join(" ");
+}
 
 // Pure helpers for matching retailer products to catalog root beers. Unit-tested in tests/retail.test.ts.
 
@@ -40,11 +50,11 @@ export function productWords(title: string): string[] {
  * - the product must not have leftover flavour words the catalog entry lacks
  *   ("Sprecher Smoky Maple Root Beer" must not match plain "Sprecher").
  */
-export function productMatches(product: { title: string; vendor?: string | null }, entry: { brand: string; name: string }): boolean {
+export function productMatches(product: { title: string; vendor?: string | null }, entry: MatchEntry): boolean {
   const title = productWords(product.title);
   const vendor = product.vendor ? productWords(product.vendor) : [];
   const have = new Set([...title, ...vendor]);
-  const entryWords = normalizeName(`${entry.brand} ${entry.name}`).split(" ").filter((w) => w && !isNoise(w));
+  const entryWords = normalizeName(entryText(entry)).split(" ").filter((w) => w && !isNoise(w));
   if (!entryWords.length) return false;
   // Company words may be missing from a product title ("Maine Root" vs "Maine Root Beverage Co").
   const COMPANY = new Set(["co", "company", "brewing", "brewery", "beverage", "beverages", "bottling", "soda", "works", "inc", "llc", "and"]);
@@ -107,9 +117,8 @@ export function variantSet(text: string): string[] {
  * Is a photo of this source product safe to show on this catalog entry?
  * The product must match the entry (productMatches) AND carry exactly the same variant words.
  */
-export function photoMatches(source: { title: string; brand?: string | null }, entry: { brand: string; name: string }): boolean {
+export function photoMatches(source: { title: string; brand?: string | null }, entry: MatchEntry): boolean {
   const sourceText = `${source.brand ?? ""} ${source.title}`;
-  const entryText = `${entry.brand} ${entry.name}`;
-  if (variantSet(sourceText).join() !== variantSet(entryText).join()) return false;
+  if (variantSet(sourceText).join() !== variantSet(entryText(entry)).join()) return false;
   return productMatches({ title: source.title, vendor: source.brand ?? null }, entry);
 }

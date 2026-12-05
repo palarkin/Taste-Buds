@@ -1,5 +1,7 @@
 "use client";
 
+import { displayName } from "@/lib/normalize";
+
 import { useState, useTransition, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -181,7 +183,7 @@ export function PlacePairs({ pairs }: { pairs: DuplicatePair<PlaceSide>[] }) {
 }
 
 export function RootBeerPairs({ pairs }: { pairs: DuplicatePair<RootBeerSide>[] }) {
-  const title = (s: RootBeerSide) => (s.name.toLowerCase() === "root beer" ? `${s.brand} Root Beer` : `${s.brand} ${s.name}`);
+  const title = (s: RootBeerSide) => displayName(s);
   const withTitles = pairs.map((p) => ({ ...p, a: { ...p.a, title: title(p.a) }, b: { ...p.b, title: title(p.b) } }));
   return (
     <PairList
@@ -200,7 +202,7 @@ export function RootBeerPairs({ pairs }: { pairs: DuplicatePair<RootBeerSide>[] 
           <div className="min-w-0 space-y-1">
             <OpenLink href={`/r/${s.slug}`}>{s.title}</OpenLink>
             <p className="text-xs text-stone-500">
-              {s.style ? `${s.style} · ` : ""}From {s.source} · {shortDate(s.createdAt)}
+              From {s.source} · {shortDate(s.createdAt)}
             </p>
             <p className="text-xs text-stone-500">
               {plural(s.tastings, "rating")} · {plural(s.places, "place")} · {plural(s.links, "buy link")} · {plural(s.barcodes, "barcode")}

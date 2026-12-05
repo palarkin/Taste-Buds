@@ -1,37 +1,25 @@
-import { normalizeName } from "./normalize";
+import { brandKey, variantLabel } from "./variety.mjs";
 
 // Groups catalog rows by brand for the Directory: a brand with several root beers becomes one
-// expandable row, a brand with one stays a plain row.
+// expandable row, a brand with one stays a plain row. Rows are named within their brand by
+// variantLabel ("Floats Vanilla Howler · Diet", "Birch Beer", "Original").
 
-// Company-style words that don't change which brand it is ("Adirondack Beverages" = "Adirondack").
-const COMPANY_WORDS = /\b(co|company|brewing|brewery|breweries|beverages?|bottling|works|drinks|inc|ltd|llc)\b/g;
+export { brandKey };
 
-/** Key two brand spellings share: "A.J. Stephan's" and "AJ Stephans Co" both give "ajstephans". */
-export function brandKey(brand: string): string {
-  const base = normalizeName(brand);
-  const stripped = base.replace(COMPANY_WORDS, " ").trim();
-  return (stripped || base).replace(/\s+/g, "");
-}
-
-/** What a root beer is called inside its brand's group: its variety, or "Original" for the plain one. */
-export function variationLabel(rb: { name: string }): string {
-  const name = rb.name.trim();
-  return !name || /^root ?beer$/i.test(name) ? "Original" : name;
-}
+type Row = { brand: string; brand_id?: string | null; name: string; type: string; style: string };
 
 export type BrandItem<T> = { kind: "single"; row: T } | { kind: "brand"; key: string; brand: string; rows: T[] };
 
 /**
  * Turn already-sorted rows into Directory items. Groups keep the rows' order (so a group sits where
- * its best-sorted root beer would) and list variations in that same order. The group's title is the
- * shortest spelling of the brand among its rows ("Adirondack" over "Adirondack Beverages").
- * With `byName`, variations are listed A–Z by their label instead, with Original first.
+ * its best-sorted root beer would) and list variations in that same order; with `byName`, variations
+ * are listed A–Z instead, the brand's Original first.
  */
-export function groupByBrand<T extends { brand: string; name: string }>(rows: T[], { byName = false } = {}): BrandItem<T>[] {
+export function groupByBrand<T extends Row>(rows: T[], { byName = false } = {}): BrandItem<T>[] {
   const groups = new Map<string, T[]>();
   const order: string[] = [];
   for (const r of rows) {
-    const key = brandKey(r.brand) || r.brand;
+    const key = r.brand_id ?? (brandKey(r.brand) || r.brand);
     const g = groups.get(key);
     if (g) g.push(r);
     else {
@@ -48,9 +36,9 @@ export function groupByBrand<T extends { brand: string; name: string }>(rows: T[
   });
 }
 
-function compareVariations(a: { name: string }, b: { name: string }) {
-  const la = variationLabel(a);
-  const lb = variationLabel(b);
+function compareVariations(a: Row, b: Row) {
+  const la = variantLabel(a);
+  const lb = variantLabel(b);
   if (la === lb) return 0;
   if (la === "Original") return -1;
   if (lb === "Original") return 1;

@@ -6,40 +6,47 @@ import { rm } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { assertAdmin, assertUser, clearSession } from "@/lib/session";
-import { searchKey, slugify } from "@/lib/normalize";
+import { catalogFields } from "@/lib/catalog";
+import { slugify } from "@/lib/normalize";
 import { UPLOAD_DIR } from "@/lib/storage";
 import { today } from "@/lib/format";
 
 // Sample data so every screen has something to show before real spreadsheets are imported.
 // Everything created here is labelled "(demo)" and wiped by "Erase all data".
 
-const CATALOG: { brand: string; name?: string; style?: string; sweetener?: string; origin?: string }[] = [
-  { brand: "A&W", style: "Mainstream", sweetener: "HFCS", origin: "USA" },
-  { brand: "Barq's", style: "Mainstream", sweetener: "HFCS", origin: "Mississippi" },
-  { brand: "Mug", style: "Mainstream", sweetener: "HFCS", origin: "USA" },
-  { brand: "IBC", style: "Mainstream", sweetener: "HFCS", origin: "USA" },
-  { brand: "Dad's", style: "Old fashioned", origin: "Illinois" },
-  { brand: "Hires", style: "Old fashioned", origin: "Pennsylvania" },
-  { brand: "Frostie", style: "Old fashioned", origin: "Georgia" },
-  { brand: "Sprecher", style: "Craft", origin: "Wisconsin" },
-  { brand: "Virgil's", style: "Craft", sweetener: "Cane sugar" },
-  { brand: "Bundaberg", style: "Craft", sweetener: "Cane sugar", origin: "Australia" },
-  { brand: "Boylan", style: "Craft", sweetener: "Cane sugar", origin: "New Jersey" },
-  { brand: "Abita", style: "Craft", sweetener: "Cane sugar", origin: "Louisiana" },
-  { brand: "Stewart's", style: "Craft", origin: "USA" },
-  { brand: "Henry Weinhard's", style: "Craft", origin: "Oregon" },
-  { brand: "Maine Root", style: "Craft", sweetener: "Cane sugar", origin: "Maine" },
-  { brand: "Thomas Kemper", style: "Craft", origin: "Washington" },
-  { brand: "Hank's", style: "Craft", sweetener: "Cane sugar", origin: "Pennsylvania" },
-  { brand: "Goose Island", style: "Craft", origin: "Illinois" },
-  { brand: "Filbert's", style: "Craft", origin: "Illinois" },
-  { brand: "Fitz's", style: "Craft", sweetener: "Cane sugar", origin: "Missouri" },
-  { brand: "Sioux City", name: "Sarsaparilla", style: "Sarsaparilla", origin: "USA" },
-  { brand: "Zevia", style: "Zero sugar", sweetener: "Stevia", origin: "USA" },
-  { brand: "A&W", name: "Zero Sugar", style: "Zero sugar", origin: "USA" },
-  { brand: "Jones", style: "Craft", sweetener: "Cane sugar", origin: "Washington" },
-  { brand: "Saranac", style: "Craft", origin: "New York" },
-  { brand: "Point", style: "Craft", origin: "Wisconsin" },
+const CATALOG: { brand: string; name?: string; type?: string; style?: string; sweetener?: string; origin?: string; company?: string }[] = [
+  { brand: "A&W", sweetener: "HFCS", origin: "USA", company: "Keurig Dr Pepper" },
+  { brand: "A&W", style: "Zero Sugar", origin: "USA" },
+  { brand: "Barq's", sweetener: "HFCS", origin: "Mississippi", company: "The Coca-Cola Company" },
+  { brand: "Mug", sweetener: "HFCS", origin: "USA", company: "PepsiCo" },
+  { brand: "Mug", style: "Diet", origin: "USA" },
+  { brand: "Mug", name: "Floats Vanilla Howler", origin: "USA" },
+  { brand: "Mug", name: "Floats Vanilla Howler", style: "Diet", origin: "USA" },
+  { brand: "IBC", sweetener: "HFCS", origin: "USA" },
+  { brand: "Dad's", name: "Old Fashioned", origin: "Illinois" },
+  { brand: "Hires", origin: "Pennsylvania" },
+  { brand: "Frostie", origin: "Georgia" },
+  { brand: "Sprecher", origin: "Wisconsin" },
+  { brand: "Virgil's", sweetener: "Cane sugar" },
+  { brand: "Bundaberg", sweetener: "Cane sugar", origin: "Australia" },
+  { brand: "Boylan", sweetener: "Cane sugar", origin: "New Jersey" },
+  { brand: "Abita", sweetener: "Cane sugar", origin: "Louisiana" },
+  { brand: "Stewart's", origin: "USA" },
+  { brand: "Henry Weinhard's", origin: "Oregon" },
+  { brand: "Maine Root", sweetener: "Cane sugar", origin: "Maine" },
+  { brand: "Thomas Kemper", origin: "Washington" },
+  { brand: "Hank's", sweetener: "Cane sugar", origin: "Pennsylvania" },
+  { brand: "Goose Island", origin: "Illinois" },
+  { brand: "Filbert's", origin: "Illinois" },
+  { brand: "Fitz's", sweetener: "Cane sugar", origin: "Missouri" },
+  { brand: "Sioux City", type: "Sarsaparilla", origin: "USA" },
+  { brand: "Zevia", style: "Zero Sugar", sweetener: "Stevia", origin: "USA" },
+  { brand: "Jones", sweetener: "Cane sugar", origin: "Washington" },
+  { brand: "Saranac", origin: "New York" },
+  { brand: "Point", origin: "Wisconsin" },
+  { brand: "A-Treat", origin: "Pennsylvania" },
+  { brand: "A-Treat", type: "Birch Beer", origin: "Pennsylvania" },
+  { brand: "A-Treat", type: "Birch Beer", style: "Diet", origin: "Pennsylvania" },
 ];
 
 const FRIENDS = [
@@ -99,12 +106,23 @@ export async function loadDemoData() {
 
     const rbs = [];
     for (const c of CATALOG) {
-      const name = c.name ?? "Root Beer";
-      const slug = slugify(name === "Root Beer" ? c.brand : `${c.brand} ${name}`);
+      const f = await catalogFields({ brand: c.brand, name: c.name, type: c.type, style: c.style }, tx);
+      if (c.company) await tx.update(schema.brands).set({ brewingCompany: c.company }).where(sql`${schema.brands.id} = ${f.brandId} AND ${schema.brands.brewingCompany} IS NULL`);
       const [rb] = await tx
         .insert(schema.rootBeers)
-        .values({ brand: c.brand, name, style: c.style, sweetener: c.sweetener, origin: c.origin, slug, searchKey: searchKey(c.brand, name), createdBy: me.id })
-        .onConflictDoUpdate({ target: schema.rootBeers.slug, set: { style: c.style ?? null } })
+        .values({
+          brandId: f.brandId,
+          brand: f.brand,
+          name: f.name,
+          type: f.type,
+          style: f.style,
+          searchKey: f.searchKey,
+          sweetener: c.sweetener,
+          origin: c.origin,
+          slug: slugify(f.label),
+          createdBy: me.id,
+        })
+        .onConflictDoUpdate({ target: schema.rootBeers.slug, set: { origin: c.origin ?? null } })
         .returning();
       rbs.push(rb);
     }
@@ -163,7 +181,7 @@ export async function loadDemoData() {
 export async function eraseAllData() {
   await assertAdmin();
   await db.execute(sql`
-    TRUNCATE media, favorites, location_root_beers, purchase_links, tastings, import_batches, locations, root_beers, users CASCADE
+    TRUNCATE media, favorites, location_root_beers, purchase_links, tastings, import_batches, locations, root_beers, brands, users CASCADE
   `);
   await rm(UPLOAD_DIR, { recursive: true, force: true });
   await clearSession();

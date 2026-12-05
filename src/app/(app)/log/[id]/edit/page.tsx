@@ -24,7 +24,7 @@ export default async function EditTastingPage(props: PageProps<"/log/[id]/edit">
         mode="edit"
         tastingId={t.tasting.id}
         initial={{
-          rootBeer: { id: t.rootBeer.id, slug: t.rootBeer.slug, brand: t.rootBeer.brand, name: t.rootBeer.name },
+          rootBeer: { id: t.rootBeer.id, slug: t.rootBeer.slug, brand: t.rootBeer.brand, name: t.rootBeer.name, type: t.rootBeer.type, style: t.rootBeer.style },
           rating: t.tasting.rating,
           notes: t.tasting.notes,
           tastedOn: t.tasting.tastedOn,

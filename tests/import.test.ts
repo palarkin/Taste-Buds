@@ -9,7 +9,7 @@ import {
   splitLabel,
   toTenPoint,
 } from "@/lib/import/parse";
-import { normalizeName, searchKey } from "@/lib/normalize";
+import { catalogKey, normalizeName } from "@/lib/normalize";
 
 describe("detectColumns", () => {
   it("maps common header names", () => {
@@ -73,8 +73,8 @@ describe("names", () => {
   it("normalizes brand spellings to the same key", () => {
     expect(normalizeName("A&W Root Beer")).toBe(normalizeName("A & W"));
     expect(normalizeName("Barq’s")).toBe("barqs");
-    expect(searchKey("IBC", "Root Beer")).toBe("ibc");
-    expect(searchKey("A&W", "Diet")).toBe("a and w diet");
+    expect(catalogKey({ brand: "IBC", name: "", type: "Root Beer", style: "Original" })).toBe("ibc");
+    expect(catalogKey({ brand: "A&W", name: "", type: "Root Beer", style: "Diet" })).toBe("a and w diet");
   });
   it("splits combined labels", () => {
     expect(splitLabel("Barq's Root Beer")).toEqual({ brand: "Barq's", name: "Root Beer" });
@@ -94,7 +94,7 @@ describe("buildRows", () => {
   it("builds rows, converting scale and reporting problems", () => {
     const rows = buildRows(data, 0, detectColumns(data[0] as string[]), 5, [4], data[0] as string[]);
     expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({ brand: "A&W", rating: 8, notes: "Creamy\nVibe: classic", tastedOn: "2024-01-02" });
+    expect(rows[0]).toMatchObject({ brand: "A&W", name: "", type: "Root Beer", style: "Original", rating: 8, notes: "Creamy\nVibe: classic", tastedOn: "2024-01-02" });
     expect(rows[1]).toMatchObject({ brand: "Sprecher", rating: 9 });
     expect(rows[2].problems).toEqual(['Couldn\'t read rating "ugh"']);
   });

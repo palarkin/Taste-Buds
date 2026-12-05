@@ -17,13 +17,13 @@ export function listMembers() {
 
 // ---------- catalog ----------
 
-export type CatalogHit = { id: string; slug: string; brand: string; name: string; score: number };
+export type CatalogHit = { id: string; slug: string; brand: string; name: string; type: string; style: string; score: number };
 
 export async function searchCatalog(q: string, limit = 8): Promise<CatalogHit[]> {
   const key = normalizeName(q) || q.toLowerCase().trim();
   if (!key) return [];
   return rows<CatalogHit>(sql`
-    SELECT id, slug, brand, name,
+    SELECT id, slug, brand, name, type, style,
       greatest(similarity(search_key, ${key}), word_similarity(${key}, search_key))::float AS score
     FROM root_beers
     WHERE search_key ILIKE ${"%" + key + "%"}
@@ -39,9 +39,12 @@ export async function searchCatalog(q: string, limit = 8): Promise<CatalogHit[]>
 export type DirectoryRow = {
   id: string;
   slug: string;
+  brand_id: string | null;
   brand: string;
+  brewing_company: string | null;
   name: string;
-  style: string | null;
+  type: string;
+  style: string;
   sweetener: string | null;
   origin: string | null;
   image_url: string | null;
@@ -63,7 +66,7 @@ export type DirectoryRow = {
 /** Every catalog entry with the viewer's status and group aggregates. Filtering/sorting happens in the page. */
 export async function directoryRows(userId: string): Promise<DirectoryRow[]> {
   const result = await rows<DirectoryRow>(sql`
-    SELECT rb.id, rb.slug, rb.brand, rb.name, rb.style, rb.sweetener, rb.origin, rb.image_url,
+    SELECT rb.id, rb.slug, rb.brand_id, rb.brand, b.brewing_company, rb.name, rb.type, rb.style, rb.sweetener, rb.origin, rb.image_url,
       rb.discontinued, rb.created_at::text AS created_at,
       mine.rating::float AS my_rating, mine.id AS my_tasting_id,
       (fav.user_id IS NOT NULL) AS is_favorite,
@@ -73,6 +76,7 @@ export async function directoryRows(userId: string): Promise<DirectoryRow[]> {
       coalesce(locs.location_count, 0)::int AS location_count,
       coalesce(rb.image_url, thumb.url) AS thumb_url
     FROM root_beers rb
+    LEFT JOIN brands b ON b.id = rb.brand_id
     LEFT JOIN tastings mine ON mine.root_beer_id = rb.id AND mine.user_id = ${userId}
     LEFT JOIN favorites fav ON fav.root_beer_id = rb.id AND fav.user_id = ${userId}
     LEFT JOIN (
@@ -96,8 +100,8 @@ export async function directoryRows(userId: string): Promise<DirectoryRow[]> {
   return result;
 }
 
-export async function distinctValues(column: "style" | "sweetener"): Promise<string[]> {
-  const col = column === "style" ? rootBeers.style : rootBeers.sweetener;
+export async function distinctValues(column: "type" | "style" | "sweetener"): Promise<string[]> {
+  const col = column === "type" ? rootBeers.type : column === "style" ? rootBeers.style : rootBeers.sweetener;
   const res = await db
     .selectDistinct({ v: col })
     .from(rootBeers)
@@ -120,17 +124,18 @@ export async function myLog(userId: string) {
     slug: string;
     brand: string;
     name: string;
+    type: string;
     is_favorite: boolean;
     media_count: number;
     thumb_url: string | null;
     thumb_kind: "image" | "video" | null;
-    style: string | null;
+    style: string;
     place_name: string | null;
     purchased_from: string | null;
     purchased_on: string | null;
   }>(sql`
     SELECT t.id, t.rating::float AS rating, t.notes, t.tasted_on::text AS tasted_on, t.created_at::text AS created_at, t.source,
-      rb.id AS root_beer_id, rb.slug, rb.brand, rb.name, rb.style,
+      rb.id AS root_beer_id, rb.slug, rb.brand, rb.name, rb.type, rb.style,
       loc.name AS place_name, t.purchased_from, t.purchased_on::text AS purchased_on,
       (fav.user_id IS NOT NULL) AS is_favorite,
       (SELECT count(*) FROM media m WHERE m.tasting_id = t.id)::int AS media_count,
@@ -173,8 +178,9 @@ export async function getMyTastingFor(userId: string, rootBeerId: string) {
 // ---------- root beer detail ----------
 
 export async function rootBeerDetail(slug: string, userId: string) {
-  const [rb] = await db.select().from(rootBeers).where(eq(rootBeers.slug, slug));
-  if (!rb) return null;
+  const [row] = await db.select({ rb: rootBeers, brand: schema.brands }).from(rootBeers).leftJoin(schema.brands, eq(schema.brands.id, rootBeers.brandId)).where(eq(rootBeers.slug, slug));
+  if (!row) return null;
+  const rb = { ...row.rb, brewingCompany: row.brand?.brewingCompany ?? null };
   const [group, links, spots, fav, gallery] = await Promise.all([
     // Members who turned off "show my name" still count toward the average, but appear anonymously
     // (no name, notes or link to their entry) — except to themselves.
@@ -237,7 +243,7 @@ export type MapLocation = {
   category: string | null;
   fromCommunityMap: boolean;
   goneFromSourceSince: string | null; // last date the community map still had it, if it's gone now
-  items: { root_beer_id: string; slug: string; brand: string; name: string; price_cents: number | null; last_seen_on: string | null; tasted: boolean; my_rating: number | null; is_favorite: boolean }[];
+  items: { root_beer_id: string; slug: string; brand: string; name: string; type: string; style: string; price_cents: number | null; last_seen_on: string | null; tasted: boolean; my_rating: number | null; is_favorite: boolean }[];
 };
 
 export async function mapLocations(userId: string): Promise<MapLocation[]> {
@@ -251,7 +257,7 @@ export async function mapLocations(userId: string): Promise<MapLocation[]> {
       .limit(1),
   ]);
   const items = await rows<MapLocation["items"][number] & { location_id: string }>(sql`
-    SELECT lrb.location_id, rb.id AS root_beer_id, rb.slug, rb.brand, rb.name, lrb.price_cents, lrb.last_seen_on::text AS last_seen_on,
+    SELECT lrb.location_id, rb.id AS root_beer_id, rb.slug, rb.brand, rb.name, rb.type, rb.style, lrb.price_cents, lrb.last_seen_on::text AS last_seen_on,
       (t.id IS NOT NULL) AS tasted, t.rating::float AS my_rating, (f.user_id IS NOT NULL) AS is_favorite
     FROM location_root_beers lrb
     JOIN root_beers rb ON rb.id = lrb.root_beer_id

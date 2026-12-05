@@ -1,11 +1,14 @@
 // Pure helpers for the spreadsheet import wizard. No DB access; unit-tested in tests/import.test.ts.
+import { catalogKey, displayName, splitVariety, type VarietyParts } from "../variety.mjs";
 
-export type Field = "rootBeer" | "brand" | "name" | "rating" | "notes" | "date" | "where";
+export type Field = "rootBeer" | "brand" | "name" | "type" | "style" | "rating" | "notes" | "date" | "where";
 
 export const FIELD_LABELS: Record<Field, string> = {
   rootBeer: "Root beer (brand + name in one column)",
   brand: "Brand",
-  name: "Name / variety",
+  name: "Root beer name / variety",
+  type: "Type (root beer, birch beer, sarsaparilla…)",
+  style: "Style (original, diet, zero sugar…)",
   rating: "Rating",
   notes: "Notes",
   date: "Date tasted",
@@ -15,7 +18,9 @@ export const FIELD_LABELS: Record<Field, string> = {
 const SYNONYMS: Record<Field, RegExp> = {
   rootBeer: /^(root ?beers?|rb|drink|soda|beverage|product|item|title)$/,
   brand: /^(brand|brand name|maker|company|brewery|manufacturer|producer)$/,
-  name: /^(name|variety|flavor|flavour|type|kind|product name)$/,
+  name: /^(name|variety|flavor|flavour|product name)$/,
+  type: /^(type|kind|drink type|soda type)$/,
+  style: /^(style|diet|diet or regular|regular or diet|version)$/,
   rating: /(rating|score|stars?|grade|rank|out of|\/ ?10|points?)/,
   notes: /(notes?|comments?|thoughts|review|description|tasting notes|remarks)/,
   date: /(date|when|tasted|tried|day)/,
@@ -29,7 +34,7 @@ export function detectColumns(headers: string[]): Mapping {
   const clean = headers.map((h) => String(h ?? "").toLowerCase().trim().replace(/[_:]+/g, " ").replace(/\s+/g, " "));
   const mapping: Mapping = {};
   const used = new Set<number>();
-  const order: Field[] = ["brand", "name", "rootBeer", "rating", "notes", "date", "where"];
+  const order: Field[] = ["brand", "name", "type", "style", "rootBeer", "rating", "notes", "date", "where"];
   for (const field of order) {
     const idx = clean.findIndex((h, i) => h && !used.has(i) && SYNONYMS[field].test(h));
     if (idx >= 0) {
@@ -128,7 +133,9 @@ export type ParsedRow = {
   row: number; // 1-based spreadsheet row number, for error messages
   label: string; // the root beer as written
   brand: string;
-  name: string;
+  name: string; // split like everywhere else: "" for the brand's flagship (see lib/variety.mjs)
+  type: string;
+  style: string;
   rawRating: unknown;
   rating: number | null;
   notes: string | null;
@@ -163,8 +170,9 @@ export function buildRows(
     let name = text(get("name"));
     const combined = text(get("rootBeer"));
     if (!brand && combined) ({ brand, name } = { ...splitLabel(combined), ...(name ? { name } : {}) });
-    if (!name) name = "Root Beer";
-    const label = combined || [brand, name !== "Root Beer" ? name : ""].filter(Boolean).join(" ");
+    const v = splitVariety({ brand, name, type: text(get("type")) || null, style: text(get("style")) || null });
+    name = v.name;
+    const label = combined || (brand ? displayName({ brand, ...v }) : "");
     const rawRating = get("rating");
     const cleanRating = parseRatingCell(rawRating);
     const rating = isFraction(rawRating) ? toTenPoint(cleanRating, 10) : toTenPoint(cleanRating, scale);
@@ -184,6 +192,8 @@ export function buildRows(
       label: label || "(blank)",
       brand,
       name,
+      type: v.type,
+      style: v.style,
       rawRating,
       rating,
       notes,
@@ -195,7 +205,7 @@ export function buildRows(
   return out;
 }
 
-/** Group key for "same root beer written the same way" within one file. */
-export function labelKey(brand: string, name: string) {
-  return `${brand} ${name}`.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+/** Group key for "same root beer" within one file: same brand, root beer, type and style. */
+export function labelKey(rb: VarietyParts) {
+  return catalogKey(rb);
 }

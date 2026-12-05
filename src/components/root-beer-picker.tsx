@@ -6,8 +6,9 @@ import { createRootBeer, searchRootBeers, suggestBrewingCompanyFor } from "@/act
 import { attachBarcode } from "@/actions/catalog-sources";
 import { BarcodeScanner } from "./barcode-scanner";
 import { displayName } from "@/lib/normalize";
+import { DEFAULT_STYLE, DEFAULT_TYPE, STYLES, TYPES, splitVariety } from "@/lib/variety.mjs";
 
-export type PickedRootBeer = { id: string; slug: string; brand: string; name: string };
+export type PickedRootBeer = { id: string; slug: string; brand: string; name: string; type: string; style: string };
 
 export function RootBeerPicker({
   value,
@@ -58,7 +59,7 @@ export function RootBeerPicker({
     return (
       <NewRootBeerForm
         initialBrand={pendingBarcode?.suggestion?.brand ?? q}
-        initialName={pendingBarcode?.suggestion?.name === "Root Beer" ? "" : (pendingBarcode?.suggestion?.name ?? "")}
+        initial={splitVariety({ brand: pendingBarcode?.suggestion?.brand ?? q, name: pendingBarcode?.suggestion?.name ?? "" })}
         barcode={pendingBarcode?.code ?? null}
         pending={pending}
         error={error}
@@ -168,7 +169,7 @@ export function RootBeerPicker({
 
 function NewRootBeerForm({
   initialBrand,
-  initialName = "",
+  initial,
   barcode,
   pending,
   error,
@@ -176,59 +177,67 @@ function NewRootBeerForm({
   onSubmit,
 }: {
   initialBrand: string;
-  initialName?: string;
+  initial: { name: string; type: string; style: string };
   barcode: string | null;
   pending: boolean;
   error: string | null;
   onCancel: () => void;
-  onSubmit: (d: { brand: string; name: string; maker: string; style: string; sweetener: string; origin: string }) => void;
+  onSubmit: (d: { brand: string; name: string; type: string; style: string; brewingCompany: string; sweetener: string; origin: string }) => void;
 }) {
-  const [d, setD] = useState({ brand: initialBrand.trim(), name: initialName, maker: "", style: "", sweetener: "", origin: "" });
+  const [d, setD] = useState({ brand: initialBrand.trim(), name: initial.name, type: initial.type, style: initial.style, brewingCompany: "", sweetener: "", origin: "" });
   // Suggest the brewing company from the brand until the member types their own.
-  const makerTouched = useRef(false);
+  const companyTouched = useRef(false);
   const brand = d.brand.trim();
   useEffect(() => {
-    if (makerTouched.current) return;
+    if (companyTouched.current) return;
     let live = true;
     const t = setTimeout(async () => {
       const suggestion = brand ? await suggestBrewingCompanyFor(brand) : null;
-      if (live && !makerTouched.current) setD((cur) => ({ ...cur, maker: suggestion ?? "" }));
+      if (live && !companyTouched.current) setD((cur) => ({ ...cur, brewingCompany: suggestion ?? "" }));
     }, 250);
     return () => {
       live = false;
       clearTimeout(t);
     };
   }, [brand]);
-  const field = (k: keyof typeof d, label: string, placeholder = "") => (
+  const set = (k: keyof typeof d, v: string) => {
+    if (k === "brewingCompany") companyTouched.current = true;
+    setD({ ...d, [k]: v });
+  };
+  const field = (k: "brand" | "name" | "brewingCompany" | "sweetener" | "origin", label: string, placeholder = "", hint?: string) => (
     <div>
       <label className="label" htmlFor={`nrb-${k}`}>{label}</label>
-      <input
-        id={`nrb-${k}`}
-        className="input"
-        value={d[k]}
-        placeholder={placeholder}
-        onChange={(e) => {
-          if (k === "maker") makerTouched.current = true;
-          setD({ ...d, [k]: e.target.value });
-        }}
-      />
+      <input id={`nrb-${k}`} className="input" value={d[k]} placeholder={placeholder} onChange={(e) => set(k, e.target.value)} />
+      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
     </div>
   );
+  const preview = brand ? displayName({ brand, ...splitVariety({ brand, name: d.name, type: d.type, style: d.style }) }) : "";
   return (
     <div className="rounded-xl border border-crema bg-cream/40 p-4">
       <p className="mb-3 font-semibold text-brew-dark">New root beer</p>
       {barcode && <p className="-mt-2 mb-3 text-xs text-stone-500">Barcode <span className="font-mono">{barcode}</span> will be saved with it.</p>}
       <div className="grid gap-3 sm:grid-cols-2">
-        {field("brand", "Brand *", "Sprecher")}
-        {field("name", "Name / variety", "Root Beer")}
-        {field("maker", "Brewing company", "Sprecher Brewing Company")}
-        {field("style", "Style", "Craft, Mainstream, Diet…")}
+        {field("brand", "Brand *", "Mug")}
+        {field("brewingCompany", "Brewing company", "PepsiCo")}
+        {field("name", "Root beer", "Leave blank for the brand's main one", "e.g. Floats Vanilla Howler")}
+        <div>
+          <label className="label" htmlFor="nrb-type">Type</label>
+          <select id="nrb-type" className="input" value={d.type} onChange={(e) => set("type", e.target.value)}>
+            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="nrb-style">Style</label>
+          <input id="nrb-style" className="input" list="nrb-styles" value={d.style} placeholder={DEFAULT_STYLE} onChange={(e) => set("style", e.target.value)} />
+          <datalist id="nrb-styles">{STYLES.map((st) => <option key={st} value={st} />)}</datalist>
+        </div>
         {field("sweetener", "Sweetener", "Cane sugar, HFCS, Honey…")}
         {field("origin", "Origin", "Wisconsin")}
       </div>
+      {preview && <p className="mt-3 text-sm text-stone-600">Will be listed as <span className="font-semibold text-ink">{preview}</span></p>}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
       <div className="mt-4 flex gap-2">
-        <button type="button" className="btn-primary" disabled={pending || !d.brand.trim()} onClick={() => onSubmit(d)}>
+        <button type="button" className="btn-primary" disabled={pending || !brand} onClick={() => onSubmit({ ...d, type: d.type || DEFAULT_TYPE, style: d.style || DEFAULT_STYLE })}>
           {pending ? "Adding…" : "Add to catalog"}
         </button>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>

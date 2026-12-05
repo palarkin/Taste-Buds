@@ -10,6 +10,7 @@ import { prepareFile, uploadMedia, type PreparedFile } from "@/lib/client/media"
 import { today } from "@/lib/format";
 import { RatingSlider } from "./rating-slider";
 import { RootBeerPicker, type PickedRootBeer } from "./root-beer-picker";
+import { displayName } from "@/lib/normalize";
 import { PlacePicker, type PickedPlace } from "./place-picker";
 
 type ExistingMedia = { id: string; url: string; kind: "image" | "video" };
@@ -143,7 +144,7 @@ export function TastingForm(props: TastingFormProps) {
       <section className="card p-4 sm:p-5">
         <h2 className="label text-base">Root beer</h2>
         {props.mode === "edit" && rootBeer ? (
-          <p className="font-semibold">{rootBeer.brand} {rootBeer.name !== "Root Beer" && rootBeer.name}</p>
+          <p className="font-semibold">{displayName(rootBeer)}</p>
         ) : (
           <RootBeerPicker value={rootBeer} onChange={setRootBeer} allowScan />
         )}
