@@ -71,5 +71,9 @@ describe("names", () => {
     expect(tidyStyle("Caffeine Free")).toBe("Caffeine Free");
     expect(tidyType("sarsaparilla")).toBe("Sarsaparilla");
     expect(tidyType("")).toBe("Root Beer");
+    expect(tidyType("Birch")).toBe("Birch Beer");
+    expect(tidyType("Ginger")).toBe("Ginger Beer");
+    expect(tidyType("seltzer")).toBe("Seltzer");
+    expect(splitVariety({ brand: "Bundaberg", name: "Ginger Root Beer" })).toMatchObject({ name: "Ginger", type: "Root Beer" });
   });
 });

@@ -11,7 +11,8 @@
 // Names skip the defaults: "Mug", "Mug Diet", "Mug Floats Vanilla Howler · Diet", "A-Treat Birch Beer".
 
 export const DEFAULT_TYPE = "Root Beer";
-export const TYPES = ["Root Beer", "Birch Beer", "Sarsaparilla", "Spruce Beer"];
+/** Suggested types. Anything else typed in (a sheet's "Seltzer") is kept as written. */
+export const TYPES = ["Root Beer", "Birch Beer", "Sarsaparilla", "Spruce Beer", "Ginger Beer"];
 export const DEFAULT_STYLE = "Original";
 export const STYLES = ["Original", "Diet", "Zero Sugar", "Sugar Free"];
 
@@ -57,7 +58,14 @@ const STYLE_RULES = [
 export function tidyType(value) {
   const v = String(value ?? "").trim();
   if (!v) return DEFAULT_TYPE;
-  return TYPES.find((t) => t.toLowerCase() === v.toLowerCase()) ?? TYPE_RULES.find((r) => r.re.test(v))?.type ?? DEFAULT_TYPE;
+  if (/^(root\s*beer|rootbeer|regular|original)$/i.test(v)) return DEFAULT_TYPE;
+  // Ginger is only matched here, in a Type field, so "Ginger" in a root beer's name stays in its name.
+  if (/^ginger(\s*beer)?$/i.test(v)) return "Ginger Beer";
+  return (
+    TYPES.find((t) => t.toLowerCase() === v.toLowerCase()) ??
+    TYPE_RULES.find((r) => r.re.test(v))?.type ??
+    v.replace(/\s+/g, " ").slice(0, 40).replace(/\b[a-z]/g, (c) => c.toUpperCase())
+  );
 }
 
 export function tidyStyle(value) {

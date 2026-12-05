@@ -34,7 +34,7 @@ export type Mapping = Partial<Record<Field, number>>;
 
 /** Guess which column holds which field from the header row. */
 export function detectColumns(headers: string[]): Mapping {
-  const clean = headers.map((h) => String(h ?? "").toLowerCase().trim().replace(/[_:]+/g, " ").replace(/\s+/g, " "));
+  const clean = headers.map((h) => String(h ?? "").toLowerCase().replace(/\(.*?\)/g, " ").trim().replace(/[_:]+/g, " ").replace(/\s+/g, " "));
   const mapping: Mapping = {};
   const used = new Set<number>();
   const order: Field[] = ["brand", "company", "name", "type", "style", "rootBeer", "rating", "notes", "date", "where"];

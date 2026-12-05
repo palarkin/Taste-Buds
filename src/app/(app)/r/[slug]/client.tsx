@@ -132,12 +132,8 @@ export function CatalogTools({ rb }: { rb: RB }) {
         {f("brand", "Brand")}
         {f("brewingCompany", "Brewing company (for every root beer of this brand)")}
         {f("name", "Root beer", "Blank for the brand's main one")}
-        <div>
-          <label className="label" htmlFor="rb-type">Type</label>
-          <select id="rb-type" name="type" defaultValue={rb.type} className="input">
-            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-        </div>
+        {f("type", "Type", "Root Beer", "rb-types")}
+        <datalist id="rb-types">{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
         {f("style", "Style", "Original", "rb-styles")}
         <datalist id="rb-styles">{STYLES.map((st) => <option key={st} value={st} />)}</datalist>
         {f("sweetener", "Sweetener")}

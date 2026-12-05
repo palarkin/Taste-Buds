@@ -222,9 +222,8 @@ function NewRootBeerForm({
         {field("name", "Root beer", "Leave blank for the brand's main one", "e.g. Floats Vanilla Howler")}
         <div>
           <label className="label" htmlFor="nrb-type">Type</label>
-          <select id="nrb-type" className="input" value={d.type} onChange={(e) => set("type", e.target.value)}>
-            {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          <input id="nrb-type" className="input" list="nrb-types" value={d.type} placeholder={DEFAULT_TYPE} onChange={(e) => set("type", e.target.value)} />
+          <datalist id="nrb-types">{TYPES.map((t) => <option key={t} value={t} />)}</datalist>
         </div>
         <div>
           <label className="label" htmlFor="nrb-style">Style</label>

@@ -91,6 +91,9 @@ describe("brewing company column", () => {
     const rows = buildRows([headers, ["Orca Beverage", "Americana", "Honey Cream", "", "", 8]], 0, mapping, 10);
     expect(rows[0]).toMatchObject({ brand: "Americana", name: "Honey Cream", type: "Root Beer", style: "Original", brewingCompany: "Orca Beverage", rating: 8 });
   });
+  it("reads headers with a note in parentheses", () => {
+    expect(detectColumns(["Brand", "Type (Birch, Ginger, Sarsaparilla, Spruce, etc)", "Taste Rating"])).toEqual({ brand: 0, type: 1, rating: 2 });
+  });
   it("is used as the brand when there's no brand column", () => {
     expect(detectColumns(["Company", "Flavor", "Score"])).toEqual({ brand: 0, name: 1, rating: 2 });
   });
