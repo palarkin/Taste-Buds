@@ -54,6 +54,8 @@ const STYLE_RULES = [
   { style: "Sugar Free", re: /\b(sugar[\s-]*free|no\s*sugar)\b/i },
   { style: "Diet", re: /\bdiet\b/i },
   { style: "Low Sugar", re: /\b(low|less|reduced)[\s-]*sugar\b/i },
+  { style: "Prebiotic", re: /\bprebiotic\b/i },
+  { style: "Probiotic", re: /\bprobiotic\b/i },
 ];
 
 /** The choice a typed type or style means ("diet" -> "Diet", "Zero/Sugar Free" -> "Zero Sugar"); anything else is Other. */

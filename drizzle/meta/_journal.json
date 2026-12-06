@@ -78,6 +78,13 @@
       "when": 1796503005690,
       "tag": "0010_brands_and_varieties",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796516991286,
+      "tag": "0011_brand_cleanup",
+      "breakpoints": true
     }
   ]
 }

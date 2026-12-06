@@ -5,6 +5,8 @@ import { searchCatalog } from "@/lib/queries";
 import { catalogKey, displayName } from "@/lib/normalize";
 import { lookupKey } from "@/lib/catalog";
 import { upsertCatalogEntry } from "./index";
+import { storeAt, suggestSplit, words } from "@/lib/brand-cleanup";
+import { ensureBrand } from "@/lib/catalog";
 import { fromRootBeerBarrel } from "./parse";
 import { productMatches } from "./retail-parse";
 
@@ -115,7 +117,14 @@ function candidate(title: string) {
   const t = title.replace(/\s*\((?:review|updated?)\)\s*$/i, "");
   const category = /birch/i.test(t) ? "birch" : /sars|saspar/i.test(t) ? "sarsaparilla" : "root";
   const diet = /\b(diet|zero|sugar[- ]free)\b/i.test(t);
-  return fromRootBeerBarrel(t, category, diet);
+  const c = fromRootBeerBarrel(t, category, diet);
+  if (!c) return null;
+  // Store brands: "Aldi Summit Sudz" is brewing company Aldi, brand Summit, root beer Sudz.
+  if (storeAt(words(`${c.brand} ${c.name}`))) {
+    const s = suggestSplit({ brand: c.brand, name: c.name, type: c.type, style: c.style, company: null }, []);
+    return { ...c, brand: s.brand, name: s.name, type: s.type, style: s.style, company: s.company };
+  }
+  return c;
 }
 
 /** Is this name already in the catalog, similar to something in it, or genuinely new? */
@@ -169,6 +178,7 @@ export async function addListItems(items: ListItem[], userId: string) {
       item.source,
       userId,
     );
+    if ("company" in parsed && parsed.company) await ensureBrand(parsed.brand, db, parsed.company); // fills a blank company only
     if (r.status === "created") added++;
     else skipped.push(`${item.title} (already in catalog)`);
   }

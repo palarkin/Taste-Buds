@@ -293,6 +293,13 @@ export type Location = typeof locations.$inferSelect;
 export type PurchaseLink = typeof purchaseLinks.$inferSelect;
 
 // One-time data conversions that need app code (see scripts/backfill.mjs). One row per finished step.
+// Settings → Clean up brands: groups an admin marked as fine (keyed by the group's leading word).
+export const brandCleanupDismissals = pgTable("brand_cleanup_dismissals", {
+  key: text("key").primaryKey(),
+  dismissedBy: uuid("dismissed_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+});
+
 export const dataMigrations = pgTable("data_migrations", {
   id: text("id").primaryKey(),
   doneAt: timestamp("done_at", { withTimezone: true }).notNull().defaultNow(),
