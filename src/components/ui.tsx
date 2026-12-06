@@ -17,8 +17,8 @@ export function PageHeader({ title, subtitle, action }: { title: string; subtitl
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-[34px] leading-[41px] font-semibold text-brew-dark">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-stone-600">{subtitle}</p>}
+        <h1 className="font-display text-[28px] font-bold leading-[34px] text-ink">{title}</h1>
+        {subtitle && <p className="mt-1.5 max-w-2xl text-[14px] text-secondary">{subtitle}</p>}
       </div>
       {action}
     </div>
@@ -29,8 +29,8 @@ export function EmptyState({ title, children, action }: { title: string; childre
   return (
     <div className="card flex flex-col items-center px-6 py-12 text-center">
       <div className="mb-3 text-4xl" aria-hidden>🍺</div>
-      <h2 className="font-display text-xl font-semibold text-brew-dark">{title}</h2>
-      {children && <div className="mt-2 max-w-sm text-sm text-stone-600">{children}</div>}
+      <h2 className="font-display text-[19px] font-semibold text-ink">{title}</h2>
+      {children && <div className="mt-2 max-w-sm text-[14px] text-secondary">{children}</div>}
       {action && <div className="mt-5 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   );

@@ -2,18 +2,35 @@
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 @theme {
-  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-display-face), Georgia, serif;
+  /* Apple's system font (SF Pro on Apple devices), with the platform fallbacks elsewhere. */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 
-  /* root beer palette */
-  --color-foam: #fdf8f1;
-  --color-cream: #f6ead8;
-  --color-crema: #ecd9bd;
-  --color-sassafras: #c8742b;
-  --color-sassafras-dark: #a55a1c;
-  --color-brew: #6b3a1f;
-  --color-brew-dark: #3f2213;
-  --color-ink: #24160d;
+  /* Neutral surfaces with Apple blue as the one accent. The token names are the app's original
+     root beer names, kept so every screen picks up the new look:
+       foam = page, cream = fill (hover, chips), crema = separator, brew = accent,
+       brew-dark = headings, ink = body text, sassafras = accent for icons and focus. */
+  --color-foam: #ffffff;
+  --color-cream: #f2f2f7;
+  --color-crema: #e5e5ea;
+  --color-sassafras: #007aff;
+  --color-sassafras-dark: #0062cc;
+  --color-brew: #007aff;
+  --color-brew-dark: #1d1d1f;
+  --color-ink: #1d1d1f;
+  --color-sidebar: #f5f5f7;
+  /* Tailwind's warm "stone" grays, swapped for Apple's neutral system grays app-wide. */
+  --color-stone-50: #fafafa;
+  --color-stone-100: #f5f5f7;
+  --color-stone-200: #e5e5ea;
+  --color-stone-300: #d1d1d6;
+  --color-stone-400: #aeaeb2;
+  --color-stone-500: #8e8e93;
+  --color-stone-600: #6e6e73;
+  --color-stone-700: #48484a;
+  --color-stone-800: #2c2c2e;
+  --color-stone-900: #1d1d1f;
+  --color-secondary: #6e6e73;
 
   --animate-sheet-in: sheet-in 280ms cubic-bezier(0.32, 0.72, 0, 1);
   --animate-pop-in: pop-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
@@ -47,8 +64,16 @@ body {
 body {
   background: var(--color-foam);
   color: var(--color-ink);
-  font-size: 17px;
+  font-size: 15px;
+  line-height: 1.47;
+  letter-spacing: -0.01em;
   overflow-wrap: break-word;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Large type gets tighter tracking and leading (Apple's size-specific tracking). */
+.font-display {
+  letter-spacing: -0.022em;
 }
 
 /* iPhone Safari zooms in on any text field under 16px when it's tapped, and stays zoomed,
@@ -63,7 +88,7 @@ body {
 
 /* shared form controls */
 @utility input {
-  @apply w-full rounded-xl border border-crema bg-white px-3 py-2.5 text-base text-ink shadow-sm outline-none placeholder:text-stone-400 focus:border-sassafras focus:ring-2 focus:ring-sassafras/25;
+  @apply w-full rounded-lg border border-[#d2d2d7] bg-white px-3 py-2 text-[15px] text-ink outline-none transition placeholder:text-[#a1a1a6] focus:border-brew focus:ring-4 focus:ring-brew/15;
 }
 /* iPhone Safari gives date fields a built-in minimum width and their own height, so side by side
    they spill into the next field and don't line up. Make them size like every other field. */
@@ -72,26 +97,26 @@ input[type="time"].input {
   -webkit-appearance: none;
   appearance: none;
   min-width: 0;
-  height: 2.875rem; /* same as a text field: 16px text, 10px padding top and bottom, 1px border */
+  height: 2.5rem; /* same as a text field */
 }
 input[type="date"].input::-webkit-date-and-time-value,
 input[type="time"].input::-webkit-date-and-time-value {
   text-align: left;
 }
 input[type="number"].input {
-  height: 2.875rem;
+  height: 2.5rem;
 }
 @utility label {
-  @apply mb-1 block text-sm font-medium text-brew;
+  @apply mb-1.5 block text-[13px] font-medium text-secondary;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[15px] font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-[14px] font-medium transition duration-100 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40;
 }
 @utility btn-primary {
-  @apply btn bg-brew text-foam shadow-sm hover:bg-brew-dark;
+  @apply btn bg-brew text-white shadow-[0_1px_2px_rgba(0,0,0,0.12)] hover:bg-sassafras-dark disabled:bg-[#99c9ff] disabled:opacity-100 disabled:shadow-none;
 }
 @utility btn-secondary {
-  @apply btn border border-crema bg-white text-brew hover:bg-cream;
+  @apply btn border border-[#d2d2d7] bg-white text-ink hover:bg-cream;
 }
 @utility btn-ghost {
   @apply btn text-brew hover:bg-cream;
@@ -100,7 +125,7 @@ input[type="number"].input {
   @apply btn border border-red-200 bg-white text-red-700 hover:bg-red-50;
 }
 @utility card {
-  @apply rounded-2xl border border-crema/80 bg-white shadow-[0_1px_2px_rgba(63,34,19,0.06)];
+  @apply rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.04)];
 }
 
 /* range slider for ratings */
@@ -117,7 +142,7 @@ input[type="range"].rating-range::-webkit-slider-thumb {
   height: 30px;
   border-radius: 999px;
   background: white;
-  border: 3px solid var(--color-brew);
+  border: 0.5px solid rgba(0, 0, 0, 0.04);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 input[type="range"].rating-range::-moz-range-thumb {
@@ -125,7 +150,8 @@ input[type="range"].rating-range::-moz-range-thumb {
   height: 26px;
   border-radius: 999px;
   background: white;
-  border: 3px solid var(--color-brew);
+  border: 0.5px solid rgba(0, 0, 0, 0.04);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 /* Reduce Motion: motion becomes effectively instant for people who turn it off (Apple: "Make motion optional"). */

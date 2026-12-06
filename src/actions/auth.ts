@@ -7,7 +7,7 @@ import { z } from "zod";
 import { db, schema } from "@/db";
 import { assertAdmin, assertUser, checkClubCode, clearSession, hasClubAccess, setSession } from "@/lib/session";
 
-const COLORS = ["#8b4513", "#b45309", "#0f766e", "#7c3aed", "#be123c", "#1d4ed8", "#4d7c0f", "#a21caf"];
+const COLORS = ["#007aff", "#ff9500", "#34c759", "#af52de", "#ff2d55", "#30b0c7", "#5856d6", "#ff3b30"]; // Apple system colors
 
 export async function enterClubCode(_: unknown, formData: FormData) {
   const ok = await checkClubCode(String(formData.get("code") ?? ""));

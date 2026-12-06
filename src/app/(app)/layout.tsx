@@ -1,29 +1,31 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { Avatar } from "@/components/avatar";
-import { BottomTabs, TopNav } from "@/components/nav";
+import { BottomTabs, Sidebar } from "@/components/nav";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-30 border-b border-crema/70 bg-foam/90 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-screen-2xl items-center gap-4 px-4 lg:px-6">
+    <div className="min-h-dvh">
+      <Sidebar user={{ name: user.name, color: user.color }} />
+
+      {/* Phones: a slim translucent title bar; the tab bar does the navigating. */}
+      <header className="sticky top-0 z-30 border-b border-black/[0.06] bg-white/80 backdrop-blur-xl backdrop-saturate-150 md:hidden">
+        <div className="flex h-12 items-center gap-2 px-4">
           <Link href="/log" className="flex items-center gap-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/icon.svg" alt="" className="h-8 w-8" />
-            <span className="sr-only font-display text-xl font-semibold text-brew-dark md:not-sr-only">Taste Buds</span>
+            <img src="/icon.svg" alt="" className="h-7 w-7" />
+            <span className="text-[17px] font-semibold tracking-[-0.02em]">Taste Buds</span>
           </Link>
-          <TopNav />
-          <div className="ml-auto flex items-center gap-2">
-            <Link href="/log/new" className="btn-primary hidden py-2 md:inline-flex">+ Log a root beer</Link>
-            <Link href="/settings" className="flex h-11 w-11 items-center justify-center rounded-full" aria-label="Settings">
-              <Avatar name={user.name} color={user.color} />
-            </Link>
-          </div>
+          <Link href="/settings" className="ml-auto flex h-11 w-11 items-center justify-center rounded-full" aria-label="Settings">
+            <Avatar name={user.name} color={user.color} size="sm" />
+          </Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 pb-28 pt-6 md:pb-12 lg:px-6">{children}</main>
+
+      <main className="w-full px-4 pb-28 pt-6 md:pl-[calc(248px+2.5rem)] md:pr-10 md:pb-12 md:pt-9">
+        <div className="mx-auto max-w-screen-xl">{children}</div>
+      </main>
       <BottomTabs />
     </div>
   );

@@ -40,13 +40,13 @@ export function BrandGroupRows({
   const [open, setOpen] = useState(defaultOpen);
   return (
     <>
-      <tr className="relative cursor-pointer border-b border-crema/60 transition odd:bg-white even:bg-[#fcf8f2] hover:bg-cream/70" onClick={() => setOpen(!open)}>
-        <td colSpan={columns} className="px-3 py-2 align-middle">
+      <tr className="relative cursor-pointer border-b border-black/[0.06] transition-colors duration-100 hover:bg-[#f5f5f7] active:bg-[#ebebf0]" onClick={() => setOpen(!open)}>
+        <td colSpan={columns} className="px-4 py-3 align-middle">
           <div className="flex items-center gap-2.5">
             <Thumb url={thumbUrl} alt="" className="h-9 w-9 rounded-lg" />
             <button
               type="button"
-              className="min-w-0 flex-1 text-left font-semibold text-ink"
+              className="min-w-0 flex-1 text-left font-medium text-ink"
               aria-expanded={open}
               onClick={(e) => {
                 e.stopPropagation();

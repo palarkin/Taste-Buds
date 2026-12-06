@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Track the root beers you've tried and find the ones you haven't.",
     start_url: "/log",
     display: "standalone",
-    background_color: "#fdf8f1",
-    theme_color: "#6b3a1f",
+    background_color: "#ffffff",
+    theme_color: "#f5f5f7",
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml" }],
   };
 }
